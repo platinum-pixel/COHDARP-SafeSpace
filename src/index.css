@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+:root {
+  /* Official COHDARP SafeSpace Brand Palette */
+  --color-deep-navy: #1A2A4A;
+  --color-deep-navy-900: #111D35;
+  --color-deep-navy-800: #1A2A4A;
+  --color-deep-navy-700: #253A63;
+  --color-teal-mint: #2EC4B6;
+  --color-teal-mint-hover: #25B0A3;
+  --color-teal-mint-soft: #E6F8F6;
+  --color-soft-purple: #7C6FF0;
+  --color-soft-purple-soft: #F0EEFE;
+  --color-soft-orange: #FF9F45;
+  --color-soft-orange-soft: #FFF4E8;
+  --color-off-white: #F7F8FA;
+  --color-white: #FFFFFF;
+  --color-muted-grey: #667085;
+  --color-light-grey: #D9DEE5;
+
+  --font-display: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color: var(--color-deep-navy);
+    background-color: var(--color-off-white);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  /* Accessible visible keyboard focus states */
+  :focus-visible {
+    outline: 2px solid var(--color-teal-mint);
+    outline-offset: 2px;
+  }
+}
+
+/* Tabular numeral enforcement for tables, counters, and metrics */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth reduced-motion respect */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
