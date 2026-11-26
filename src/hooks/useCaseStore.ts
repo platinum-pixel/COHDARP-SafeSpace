@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { apiClient } from '../lib/api';
+import { API_CONFIG, apiClient } from '../lib/api';
 import { INITIAL_AUDIT_LOGS, INITIAL_SAMPLE_CASES } from '../lib/mockData';
 import type {
   AuditLogEntry,
@@ -60,9 +60,11 @@ export function useCaseStore() {
     }
   }, []);
 
-  const submitPrototypeReport = useCallback(
+  const submitReport = useCallback(
     async (formData: ReportFormData): Promise<CaseReport> => {
-      const created = await apiClient.submitReportPreview(formData);
+      const created = await apiClient.submitReport(formData);
+      if (!API_CONFIG.USE_MOCK_BACKEND) return created;
+
       const nextCases = [created, ...cases];
       persistCases(nextCases);
 
@@ -81,7 +83,10 @@ export function useCaseStore() {
   );
 
   const findCaseByReferenceAndCode = useCallback(
-    (referenceInput: string, codeInput: string): { match: CaseReport | null; error?: string } => {
+    async (
+      referenceInput: string,
+      codeInput: string
+    ): Promise<{ match: CaseReport | null; error?: string }> => {
       const ref = referenceInput.trim().toUpperCase();
       const code = codeInput.trim().toUpperCase();
 
@@ -90,6 +95,17 @@ export function useCaseStore() {
           match: null,
           error: 'Please enter both your report reference number and your verification code.',
         };
+      }
+
+      if (!API_CONFIG.USE_MOCK_BACKEND) {
+        try {
+          return { match: await apiClient.trackReport(ref, code) };
+        } catch (error) {
+          return {
+            match: null,
+            error: error instanceof Error ? error.message : 'Unable to verify report details.',
+          };
+        }
       }
 
       const found = cases.find((c) => c.reference.toUpperCase() === ref);
@@ -163,7 +179,7 @@ export function useCaseStore() {
   const addCaseNote = useCallback(
     (caseId: string, content: string, author = 'N. Okafor', role = 'Case Officer', isInternal = true) => {
       const trimmed = content.trim();
-      if (!trimmed) return;
+      if (!trimmed) return null;
       const now = new Date().toISOString();
       let updatedRef = '';
 
@@ -211,8 +227,38 @@ export function useCaseStore() {
         };
         persistLogs([log, ...auditLogs]);
       }
+      return newNote;
     },
     [cases, auditLogs, persistCases, persistLogs]
+  );
+
+  const addReporterFollowUp = useCallback(
+    async (reference: string, code: string, content: string) => {
+      const trimmed = content.trim();
+      if (!trimmed) {
+        throw new Error('Enter follow-up information before submitting.');
+      }
+
+      if (!API_CONFIG.USE_MOCK_BACKEND) {
+        return apiClient.addReporterFollowUp(reference, code, trimmed);
+      }
+
+      const found = cases.find(
+        (item) =>
+          item.reference.toUpperCase() === reference.trim().toUpperCase() &&
+          item.verificationCode.toUpperCase() === code.trim().toUpperCase()
+      );
+      if (!found) {
+        throw new Error('The report could not be verified. Look it up again before adding a note.');
+      }
+
+      const note = addCaseNote(found.id, trimmed, 'Reporter', 'Follow-Up Submission', false);
+      if (!note) {
+        throw new Error('Unable to add the follow-up note.');
+      }
+      return { note, updatedAt: note.createdAt };
+    },
+    [cases, addCaseNote]
   );
 
   const resetDemoData = useCallback(() => {
@@ -223,8 +269,9 @@ export function useCaseStore() {
   return {
     cases,
     auditLogs,
-    submitPrototypeReport,
+    submitReport,
     findCaseByReferenceAndCode,
+    addReporterFollowUp,
     updateCaseStatus,
     addCaseNote,
     resetDemoData,

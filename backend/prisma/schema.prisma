@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ReportStatus {
+  NEW_SUBMISSION
+  UNDER_REVIEW
+  ADDITIONAL_INFORMATION_REQUIRED
+  RESOLVED
+}
+
+model Report {
+  id                       String        @id @default(cuid())
+  reference                String        @unique
+  verificationCodeHash     String
+  category                 String
+  platform                 String
+  incidentDate             DateTime      @db.Date
+  incidentTime             String
+  description              String        @db.Text
+  isOngoing                String
+  status                   ReportStatus  @default(NEW_SUBMISSION)
+  assignedReviewer         String        @default("Unassigned")
+  reporterAlias            String?
+  reporterPreferredContact String?
+  reporterContactDetail    String?
+  involvedHandle           String?
+  safetyGuidanceRequested  Boolean       @default(false)
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+  evidence                 Evidence[]
+  notes                    CaseNote[]
+  activity                 CaseActivity[]
+
+  @@index([status, createdAt])
+}
+
+model Evidence {
+  id           String   @id @default(cuid())
+  reportId     String
+  originalName String
+  storageKey   String   @unique
+  sizeBytes    BigInt
+  mimeType     String
+  sha256       String
+  uploadedAt   DateTime @default(now())
+  report       Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, uploadedAt])
+}
+
+model CaseNote {
+  id         String   @id @default(cuid())
+  reportId   String
+  author     String
+  role       String
+  content    String   @db.Text
+  isInternal Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  report     Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+}
+
+model CaseActivity {
+  id        String   @id @default(cuid())
+  reportId  String
+  actor     String
+  action    String
+  detail    String   @db.Text
+  createdAt DateTime @default(now())
+  report    Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+}

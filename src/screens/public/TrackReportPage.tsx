@@ -12,14 +12,21 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { formatBytes, formatDateOnly, formatDateTime } from '../../lib/api';
+import { API_CONFIG, formatBytes, formatDateOnly, formatDateTime } from '../../lib/api';
 import type { AppRoute, CaseReport, CaseStatus } from '../../types';
 
 interface TrackReportPageProps {
   initialReference?: string;
   initialCode?: string;
-  onLookup: (reference: string, code: string) => { match: CaseReport | null; error?: string };
-  onAddFollowUp: (caseId: string, content: string) => void;
+  onLookup: (
+    reference: string,
+    code: string
+  ) => Promise<{ match: CaseReport | null; error?: string }>;
+  onAddFollowUp: (
+    reference: string,
+    code: string,
+    content: string
+  ) => Promise<{ note: CaseReport['notes'][number]; updatedAt: string }>;
   onNavigate: (route: AppRoute) => void;
   sampleCases: CaseReport[];
 }
@@ -42,57 +49,114 @@ export function TrackReportPage({
   const [referenceInput, setReferenceInput] = useState(initialReference);
   const [codeInput, setCodeInput] = useState(initialCode);
   const [lookupError, setLookupError] = useState('');
-  const [foundCaseId, setFoundCaseId] = useState<string | null>(null);
+  const [activeCase, setActiveCase] = useState<CaseReport | null>(null);
   const [followUpText, setFollowUpText] = useState('');
   const [followUpSuccess, setFollowUpSuccess] = useState(false);
+  const [followUpError, setFollowUpError] = useState('');
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [isSubmittingFollowUp, setIsSubmittingFollowUp] = useState(false);
 
-  // Run automatic lookup if navigated right after submitting a prototype report
+  // Run automatic lookup after report submission.
   useEffect(() => {
-    if (initialReference && initialCode) {
-      setReferenceInput(initialReference);
-      setCodeInput(initialCode);
-      const res = onLookup(initialReference, initialCode);
-      if (res.match) {
-        setFoundCaseId(res.match.id);
-        setLookupError('');
-      }
-    }
+    if (!initialReference || !initialCode) return;
+
+    let active = true;
+    setReferenceInput(initialReference);
+    setCodeInput(initialCode);
+    setIsLookingUp(true);
+    setLookupError('');
+
+    void onLookup(initialReference, initialCode)
+      .then((result) => {
+        if (!active) return;
+        setActiveCase(result.match);
+        setLookupError(result.error || '');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setActiveCase(null);
+        setLookupError(
+          error instanceof Error ? error.message : 'Unable to verify report details.'
+        );
+      })
+      .finally(() => {
+        if (active) setIsLookingUp(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [initialReference, initialCode, onLookup]);
 
-  const activeCase = foundCaseId
-    ? sampleCases.find((c) => c.id === foundCaseId) ?? null
-    : null;
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFollowUpSuccess(false);
-    const res = onLookup(referenceInput, codeInput);
-    if (res.match) {
-      setFoundCaseId(res.match.id);
-      setLookupError('');
-    } else {
-      setFoundCaseId(null);
-      setLookupError(res.error || 'Unable to verify report details.');
+    setLookupError('');
+    setActiveCase(null);
+    setIsLookingUp(true);
+    try {
+      const result = await onLookup(referenceInput, codeInput);
+      setActiveCase(result.match);
+      setLookupError(result.error || '');
+    } catch (error) {
+      setLookupError(error instanceof Error ? error.message : 'Unable to verify report details.');
+    } finally {
+      setIsLookingUp(false);
     }
   };
 
-  const loadSample = (ref: string, code: string) => {
+  const loadSample = async (ref: string, code: string) => {
     setReferenceInput(ref);
     setCodeInput(code);
     setFollowUpSuccess(false);
-    const res = onLookup(ref, code);
-    if (res.match) {
-      setFoundCaseId(res.match.id);
-      setLookupError('');
+    setLookupError('');
+    setActiveCase(null);
+    setIsLookingUp(true);
+    try {
+      const result = await onLookup(ref, code);
+      setActiveCase(result.match);
+      setLookupError(result.error || '');
+    } catch (error) {
+      setLookupError(error instanceof Error ? error.message : 'Unable to verify report details.');
+    } finally {
+      setIsLookingUp(false);
     }
   };
 
-  const handleFollowUpSubmit = (e: React.FormEvent) => {
+  const handleFollowUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCase || !followUpText.trim()) return;
-    onAddFollowUp(activeCase.id, followUpText);
-    setFollowUpText('');
-    setFollowUpSuccess(true);
+    setFollowUpError('');
+    setFollowUpSuccess(false);
+    setIsSubmittingFollowUp(true);
+    try {
+      const result = await onAddFollowUp(referenceInput, codeInput, followUpText);
+      setActiveCase((current) =>
+        current
+          ? {
+              ...current,
+              updatedAt: result.updatedAt,
+              notes: [...current.notes, result.note],
+              activityHistory: [
+                {
+                  id: result.note.id,
+                  timestamp: result.note.createdAt,
+                  actor: 'Reporter',
+                  action: 'Follow-up Added',
+                  detail: result.note.content,
+                },
+                ...current.activityHistory,
+              ],
+            }
+          : current
+      );
+      setFollowUpText('');
+      setFollowUpSuccess(true);
+    } catch (error) {
+      setFollowUpError(error instanceof Error ? error.message : 'Unable to submit follow-up.');
+    } finally {
+      setIsSubmittingFollowUp(false);
+    }
   };
 
   const statusStepIndex = (status: CaseStatus): number => {
@@ -165,9 +229,9 @@ export function TrackReportPage({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-              <Button type="submit" variant="primary">
+              <Button type="submit" variant="primary" disabled={isLookingUp}>
                 <Search className="w-4 h-4" aria-hidden="true" />
-                <span>Check Report Status</span>
+                <span>{isLookingUp ? 'Checking…' : 'Check Report Status'}</span>
               </Button>
               <span className="inline-flex items-center gap-1.5 text-xs text-[#667085]">
                 <Lock className="w-3.5 h-3.5 text-[#1A2A4A]" aria-hidden="true" />
@@ -176,25 +240,27 @@ export function TrackReportPage({
             </div>
           </form>
 
-          {/* Clearly labelled Fictional Sample Records for quick prototype testing */}
-          <div className="mt-6 pt-5 border-t border-[#D9DEE5]">
-            <p className="text-xs font-semibold text-[#1A2A4A]">
-              Try Fictional Sample Records (Frontend Prototype)
-            </p>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {sampleCases.slice(0, 4).map((sample) => (
-                <button
-                  key={sample.id}
-                  type="button"
-                  onClick={() => loadSample(sample.reference, sample.verificationCode)}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#D9DEE5] bg-[#F7F8FA] hover:border-[#2EC4B6] text-xs text-[#1A2A4A] transition-colors cursor-pointer"
-                >
-                  <span className="font-mono font-semibold tabular-nums">{sample.reference}</span>
-                  <span className="text-[#667085]">· {sample.status}</span>
-                </button>
-              ))}
+          {API_CONFIG.USE_MOCK_BACKEND && (
+            <div className="mt-6 pt-5 border-t border-[#D9DEE5]">
+              <p className="text-xs font-semibold text-[#1A2A4A]">
+                Try Fictional Sample Records (Frontend Prototype)
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {sampleCases.slice(0, 4).map((sample) => (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    onClick={() => void loadSample(sample.reference, sample.verificationCode)}
+                    disabled={isLookingUp}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#D9DEE5] bg-[#F7F8FA] hover:border-[#2EC4B6] text-xs text-[#1A2A4A] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="font-mono font-semibold tabular-nums">{sample.reference}</span>
+                    <span className="text-[#667085]">· {sample.status}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Matched Case Display */}
@@ -206,7 +272,9 @@ export function TrackReportPage({
                   <span>
                     {activeCase.isSampleRecord
                       ? 'Fictional Sample Record'
-                      : 'Prototype Session Submission'}
+                      : API_CONFIG.USE_MOCK_BACKEND
+                        ? 'Prototype Session Submission'
+                        : 'Database-backed Report'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>Submitted {formatDateOnly(activeCase.submittedAt)}</span>
@@ -288,9 +356,9 @@ export function TrackReportPage({
                 )}
                 {activeCase.status === 'Under Review' && (
                   <p className="text-sm text-[#667085] leading-relaxed">
-                    An assigned reviewer ({activeCase.assignedReviewer}) is examining the submitted
-                    incident details and evidence records to prepare appropriate platform reporting
-                    and safety guidance.
+                    {activeCase.assignedReviewer !== 'Unassigned'
+                      ? `An assigned reviewer (${activeCase.assignedReviewer}) is examining the submitted incident details and evidence records to prepare appropriate platform reporting and safety guidance.`
+                      : 'Your report is being reviewed. Continue preserving any new screenshots or message URLs safely on your device.'}
                   </p>
                 )}
                 {activeCase.status === 'Additional Information Required' && (
@@ -326,15 +394,25 @@ export function TrackReportPage({
                     className="w-full p-3 rounded-lg border border-[#D9DEE5] bg-white text-sm text-[#1A2A4A] focus:border-[#2EC4B6] focus:outline-none"
                   />
                   <div className="flex items-center justify-between gap-3">
-                    <Button type="submit" variant="primary" size="sm">
-                      Submit Follow-Up Note
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={isSubmittingFollowUp || !followUpText.trim()}
+                    >
+                      {isSubmittingFollowUp ? 'Submitting…' : 'Submit Follow-Up Note'}
                     </Button>
                     {followUpSuccess && (
                       <span className="text-xs font-semibold text-[#158A7E]">
-                        Note added to activity timeline.
+                        Note saved to the report.
                       </span>
                     )}
                   </div>
+                  {followUpError && (
+                    <p role="alert" className="text-sm text-[#C4660E]">
+                      {followUpError}
+                    </p>
+                  )}
                 </form>
               )}
 

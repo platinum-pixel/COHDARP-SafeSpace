@@ -162,6 +162,18 @@ export function AdminDashboardPage({
     setDraftNote('');
   };
 
+  const handleConfirmReset = () => {
+    onResetDemoData();
+    setSearchQuery('');
+    setCategoryFilter('All');
+    setStatusFilter('All');
+    setPage(1);
+    setSelectedCaseId(null);
+    setDraftNote('');
+    setUpdateSavedBanner(false);
+    setConfirmResetOpen(false);
+  };
+
   const allEvidenceEntries = useMemo(() => {
     return cases.flatMap((c) =>
       c.evidence.map((ev) => ({
@@ -1022,10 +1034,7 @@ export function AdminDashboardPage({
           <Button
             variant="primary"
             size="sm"
-            onClick={() => {
-              onResetDemoData();
-              setConfirmResetOpen(false);
-            }}
+            onClick={handleConfirmReset}
           >
             Confirm Reset
           </Button>

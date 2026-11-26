@@ -2,14 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Footer } from './components/layout/Footer';
 import { Navbar } from './components/layout/Navbar';
 import { useCaseStore } from './hooks/useCaseStore';
-import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
-import { AboutPage } from './pages/public/AboutPage';
-import { ContactPage } from './pages/public/ContactPage';
-import { LandingPage } from './pages/public/LandingPage';
-import { LegalPage } from './pages/public/LegalPage';
-import { ReportIncidentPage } from './pages/public/ReportIncidentPage';
-import { SafetyResourcesPage } from './pages/public/SafetyResourcesPage';
-import { TrackReportPage } from './pages/public/TrackReportPage';
+import { AdminDashboardPage } from './screens/admin/AdminDashboardPage';
+import { AboutPage } from './screens/public/AboutPage';
+import { ContactPage } from './screens/public/ContactPage';
+import { LandingPage } from './screens/public/LandingPage';
+import { LegalPage } from './screens/public/LegalPage';
+import { ReportIncidentPage } from './screens/public/ReportIncidentPage';
+import { SafetyResourcesPage } from './screens/public/SafetyResourcesPage';
+import { TrackReportPage } from './screens/public/TrackReportPage';
 import type { AppRoute } from './types';
 
 function parseHashRoute(): AppRoute {
@@ -40,8 +40,9 @@ export default function App() {
   const {
     cases,
     auditLogs,
-    submitPrototypeReport,
+    submitReport,
     findCaseByReferenceAndCode,
+    addReporterFollowUp,
     updateCaseStatus,
     addCaseNote,
     resetDemoData,
@@ -108,7 +109,7 @@ export default function App() {
         {route === 'contact' && <ContactPage onNavigate={navigate} />}
         {route === 'report' && (
           <ReportIncidentPage
-            onSubmitReport={submitPrototypeReport}
+            onSubmitReport={submitReport}
             onNavigate={navigate}
             onTrackSubmitted={handleTrackSubmitted}
           />
@@ -118,9 +119,7 @@ export default function App() {
             initialReference={trackingPrefill.reference}
             initialCode={trackingPrefill.code}
             onLookup={findCaseByReferenceAndCode}
-            onAddFollowUp={(caseId, content) =>
-              addCaseNote(caseId, content, 'Reporter', 'Follow-Up Submission', false)
-            }
+            onAddFollowUp={addReporterFollowUp}
             onNavigate={navigate}
             sampleCases={cases}
           />

@@ -14,7 +14,7 @@ import {
 import React, { useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
-import { computeFileSha256Preview, formatBytes } from '../../lib/api';
+import { API_CONFIG, computeFileSha256Preview, formatBytes } from '../../lib/api';
 import { COMMON_PLATFORMS, INCIDENT_CATEGORIES } from '../../lib/mockData';
 import type {
   AppRoute,
@@ -69,6 +69,7 @@ export function ReportIncidentPage({
   const [uploadProgressMap, setUploadProgressMap] = useState<Record<string, number>>({});
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState('');
   const [submittedCase, setSubmittedCase] = useState<CaseReport | null>(null);
   const [copiedRef, setCopiedRef] = useState<boolean>(false);
 
@@ -137,6 +138,12 @@ export function ReportIncidentPage({
   const processSelectedFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setUploadError('');
+    if (!API_CONFIG.USE_MOCK_BACKEND) {
+      setUploadError(
+        'Secure evidence upload is not connected yet. Do not attach real evidence; continue without files.'
+      );
+      return;
+    }
 
     const existingCount = formData.evidence.length;
     if (existingCount + fileList.length > MAX_FILES) {
@@ -228,11 +235,16 @@ export function ReportIncidentPage({
 
   const handleConfirmSubmit = async () => {
     setIsSubmitting(true);
+    setSubmitError('');
     try {
       const created = await onSubmitReport(formData);
       setSubmittedCase(created);
       setStep(5);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : 'Unable to submit the report. Please try again.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -261,7 +273,7 @@ export function ReportIncidentPage({
           </h1>
           <p className="mt-2 text-sm sm:text-base text-[#667085] leading-relaxed">
             Take your time. Each stage lets you document what happened clearly and review every
-            detail before generating a sample report reference.
+            detail before {API_CONFIG.USE_MOCK_BACKEND ? 'generating a sample report reference' : 'submitting your report'}.
           </p>
         </div>
 
@@ -473,68 +485,79 @@ export function ReportIncidentPage({
                   2. Evidence Submission
                 </h2>
                 <p className="text-sm text-[#667085] mt-1">
-                  Attach screenshots, exported threads, or PDF documents if you have them. You can
-                  also proceed without files and add notes later.
+                  {API_CONFIG.USE_MOCK_BACKEND
+                    ? 'Attach screenshots, exported threads, or PDF documents if you have them. You can also proceed without files and add notes later.'
+                    : 'Secure file uploads are not connected yet. Do not attach real evidence; you can submit the report details without files.'}
                 </p>
               </div>
 
               {/* Drag and Drop Area */}
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                  void processSelectedFiles(e.dataTransfer.files);
-                }}
-                className={`rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
-                  isDragging
-                    ? 'border-[#2EC4B6] bg-[#E6F8F6]/60'
-                    : 'border-[#D9DEE5] bg-[#F7F8FA] hover:border-[#2EC4B6]'
-                }`}
-              >
-                <div className="mx-auto w-12 h-12 rounded-xl bg-white border border-[#D9DEE5] flex items-center justify-center text-[#158A7E] mb-3">
-                  <UploadCloud className="w-6 h-6" aria-hidden="true" />
-                </div>
-                <p className="font-display text-base font-semibold text-[#1A2A4A]">
-                  Drag and drop evidence files here
-                </p>
-                <p className="text-xs text-[#667085] mt-1">
-                  Supported formats: PNG, JPG/JPEG, PDF · Maximum 10 MB per file · Up to 5 files
-                </p>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
-                  className="sr-only"
-                  onChange={(e) => {
-                    void processSelectedFiles(e.target.files);
-                    e.target.value = '';
+              {API_CONFIG.USE_MOCK_BACKEND ? (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
                   }}
-                />
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    void processSelectedFiles(e.dataTransfer.files);
+                  }}
+                  className={`rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
+                    isDragging
+                      ? 'border-[#2EC4B6] bg-[#E6F8F6]/60'
+                      : 'border-[#D9DEE5] bg-[#F7F8FA] hover:border-[#2EC4B6]'
+                  }`}
+                >
+                  <div className="mx-auto w-12 h-12 rounded-xl bg-white border border-[#D9DEE5] flex items-center justify-center text-[#158A7E] mb-3">
+                    <UploadCloud className="w-6 h-6" aria-hidden="true" />
+                  </div>
+                  <p className="font-display text-base font-semibold text-[#1A2A4A]">
+                    Drag and drop evidence files here
+                  </p>
+                  <p className="text-xs text-[#667085] mt-1">
+                    Supported formats: PNG, JPG/JPEG, PDF · Maximum 10 MB per file · Up to 5 files
+                  </p>
 
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                  <Button
-                    variant="navy"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    Select Files from Device
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={addSampleEvidencePlaceholder}
-                  >
-                    Attach Sample Placeholder File
-                  </Button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
+                    className="sr-only"
+                    onChange={(e) => {
+                      void processSelectedFiles(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                    <Button
+                      variant="navy"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Select Files from Device
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={addSampleEvidencePlaceholder}
+                    >
+                      Attach Sample Placeholder File
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div
+                  role="note"
+                  className="rounded-xl border border-[#D9DEE5] bg-[#F7F8FA] p-6 text-sm text-[#667085]"
+                >
+                  Evidence upload is not available in the connected backend yet. Continue without
+                  attachments; do not include real evidence in this development integration.
+                </div>
+              )}
 
               {uploadError && (
                 <div
@@ -787,17 +810,27 @@ export function ReportIncidentPage({
                 </h2>
                 <p className="text-sm text-[#667085] mt-1">
                   Please check the summary below. You can return to any stage to make edits before
-                  generating your sample report reference.
+                  {API_CONFIG.USE_MOCK_BACKEND
+                    ? 'generating your sample report reference.'
+                    : 'submitting your report.'}
                 </p>
               </div>
 
-              {/* Prototype disclosure notice */}
               <div className="flex items-start gap-3 p-4 rounded-xl bg-[#F0EEFE] border border-[#7C6FF0]/35 text-xs sm:text-sm text-[#1A2A4A]">
                 <Info className="w-4 h-4 text-[#5B4EDB] mt-0.5 shrink-0" aria-hidden="true" />
                 <p className="leading-relaxed">
-                  <strong>Frontend Prototype Notice:</strong> No external backend or database is
-                  connected yet. Confirming below creates a simulated report record locally in your
-                  browser session so you can test the Report Tracking and Case Officer views.
+                  {API_CONFIG.USE_MOCK_BACKEND ? (
+                    <>
+                      <strong>Frontend Prototype Notice:</strong> Confirming creates a simulated
+                      report record locally in this browser session.
+                    </>
+                  ) : (
+                    <>
+                      <strong>Development Backend Notice:</strong> Confirming stores report details
+                      in the configured development database. Evidence uploads and email
+                      notifications are not connected; do not submit real sensitive reports.
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -919,19 +952,21 @@ export function ReportIncidentPage({
                 </div>
                 <div>
                   <h2 className="font-display text-2xl font-bold text-[#1A2A4A]">
-                    Prototype Report Recorded
+                    {API_CONFIG.USE_MOCK_BACKEND ? 'Prototype Report Recorded' : 'Report Submitted'}
                   </h2>
                   <p className="text-sm text-[#667085] mt-1 leading-relaxed">
-                    Your sample incident record has been generated locally in this frontend
-                    demonstration. Save both values below to look up this report in the tracking
-                    interface.
+                    {API_CONFIG.USE_MOCK_BACKEND
+                      ? 'Your sample incident record has been generated locally in this frontend demonstration.'
+                      : 'Your report was saved to the development backend. Save both values below to look it up again.'}
                   </p>
                 </div>
               </div>
 
               <div className="p-6 rounded-xl bg-[#1A2A4A] text-white grid grid-cols-1 sm:grid-cols-2 gap-5 items-center">
                 <div>
-                  <p className="text-xs text-white/70">Sample Report Reference</p>
+                  <p className="text-xs text-white/70">
+                    {API_CONFIG.USE_MOCK_BACKEND ? 'Sample Report Reference' : 'Report Reference'}
+                  </p>
                   <p className="font-mono text-2xl font-bold tracking-tight tabular-nums text-[#2EC4B6] mt-1">
                     {submittedCase.reference}
                   </p>
@@ -964,10 +999,12 @@ export function ReportIncidentPage({
                     You can use your reference and verification code to monitor status milestones or
                     provide requested clarification.
                   </li>
-                  <li>
-                    Note: Because no backend server is attached to this prototype, closing your
-                    browser session clears locally generated demonstration records.
-                  </li>
+                  {API_CONFIG.USE_MOCK_BACKEND && (
+                    <li>
+                      Because no backend server is attached to this prototype, closing your browser
+                      session clears locally generated demonstration records.
+                    </li>
+                  )}
                 </ul>
               </div>
 
@@ -988,6 +1025,16 @@ export function ReportIncidentPage({
                   <span>Return Home</span>
                 </Button>
               </div>
+            </div>
+          )}
+
+          {submitError && step === 4 && (
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-2.5 p-3.5 rounded-lg bg-[#FFF4E8] border border-[#FF9F45]/60 text-sm text-[#1A2A4A]"
+            >
+              <AlertCircle className="w-4 h-4 text-[#C4660E] mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{submitError}</span>
             </div>
           )}
 
@@ -1016,7 +1063,15 @@ export function ReportIncidentPage({
                   onClick={handleConfirmSubmit}
                   disabled={isSubmitting}
                 >
-                  <span>{isSubmitting ? 'Recording Prototype…' : 'Submit Prototype Report'}</span>
+                  <span>
+                    {isSubmitting
+                      ? API_CONFIG.USE_MOCK_BACKEND
+                        ? 'Recording Prototype…'
+                        : 'Submitting…'
+                      : API_CONFIG.USE_MOCK_BACKEND
+                        ? 'Submit Prototype Report'
+                        : 'Submit Report'}
+                  </span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Button>
               )}
