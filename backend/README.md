@@ -2,6 +2,8 @@
 
 The API is a separate Express service. The frontend defaults to prototype mode; set its local environment variables to connect it to this API.
 
+For production container deployment, see the repository's [self-hosted deployment guide](../DEPLOYMENT.md). It documents the production environment file, pooled versus direct Neon URLs, migration-before-start behavior, reverse-proxy requirements, and Docker Compose commands.
+
 ## Local development
 
 1. Run `npm install` from the repository root.

@@ -26,7 +26,7 @@ export const API_CONFIG = {
   ENDPOINTS: {
     SUBMIT_REPORT: '/reports',
     TRACK_REPORT: '/reports/track',
-    UPLOAD_EVIDENCE: '/evidence/presign',
+    UPLOAD_EVIDENCE: '/reports/track/evidence',
     ADMIN_CASES: '/admin/cases',
     ADMIN_AUDIT_LOGS: '/admin/audit-logs',
   },
