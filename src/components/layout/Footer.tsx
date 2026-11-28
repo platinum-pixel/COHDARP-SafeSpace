@@ -1,5 +1,6 @@
 import { Lock, Mail, Shield } from 'lucide-react';
 import type { AppRoute } from '../../types';
+import { API_CONFIG } from '../../lib/api';
 
 interface FooterProps {
   onNavigate: (route: AppRoute, sectionId?: string) => void;
@@ -93,16 +94,18 @@ export function Footer({ onNavigate }: FooterProps) {
                   Track a Report
                 </button>
               </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('admin')}
-                  className="inline-flex items-center gap-1.5 hover:text-[#2EC4B6] transition-colors cursor-pointer"
-                >
-                  <Lock className="w-3.5 h-3.5 text-[#2EC4B6]" aria-hidden="true" />
-                  <span>Case Officer Dashboard</span>
-                </button>
-              </li>
+              {!API_CONFIG.IS_PRODUCTION && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('admin')}
+                    className="inline-flex items-center gap-1.5 hover:text-[#2EC4B6] transition-colors cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-[#2EC4B6]" aria-hidden="true" />
+                    <span>Case Officer Dashboard</span>
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
 
@@ -133,8 +136,8 @@ export function Footer({ onNavigate }: FooterProps) {
 
         <div className="pt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-white/65">
           <p>
-            © {new Date().getFullYear()} COHDARP SafeSpace. Frontend prototype with fictional sample
-            records for demonstration.
+            © {new Date().getFullYear()} COHDARP SafeSpace.
+            {!API_CONFIG.IS_PRODUCTION && ' Frontend prototype with fictional sample records for demonstration.'}
           </p>
           <p>
             Not an emergency service — contact local emergency services if you are in immediate

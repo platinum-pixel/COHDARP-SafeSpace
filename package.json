@@ -10,7 +10,7 @@
     "dev": "next dev --hostname 0.0.0.0 --port 3000",
     "dev:backend": "npm run dev --workspace backend",
     "dev:all": "concurrently -k -n frontend,backend \"npm run dev\" \"npm run dev:backend\"",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start --hostname 0.0.0.0 --port 3000",
     "db:generate": "npm run db:generate --workspace backend",
     "db:migrate:dev": "npm run db:migrate:dev --workspace backend",
@@ -19,17 +19,19 @@
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11",
     "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
     "next": "^16.4.6",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "motion": "^12.23.24"
+    "react-dom": "^19.0.1"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@tailwindcss/postcss": "^4.3.3",
     "concurrently": "^9.2.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2"

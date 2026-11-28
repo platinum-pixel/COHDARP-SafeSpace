@@ -2,17 +2,56 @@ import 'dotenv/config';
 import { z } from 'zod';
 
 const configSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+  WEB_ORIGIN: z
+    .string()
+    .default('http://localhost:3000')
+    .transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean))
+    .refine((origins) => origins.every((origin) => z.string().url().safeParse(origin).success), {
+      message: 'WEB_ORIGIN must be a comma-separated list of valid origins.',
+    }),
+  DATABASE_URL: z.string().url().optional(),
+  RATE_LIMIT_HMAC_KEY: z.string().min(32).optional(),
+  AWS_ACCESS_KEY_ID: z.string().min(1).optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  AWS_ENDPOINT_URL_S3: z.string().url().optional(),
+  AWS_REGION: z.string().min(1).optional(),
 });
 
 const result = configSchema.safeParse(process.env);
 
 if (!result.success) {
-  throw new Error(`Invalid backend configuration: ${result.error.message}`);
+  const invalidVariables = [
+    ...new Set(result.error.issues.map((issue) => issue.path.map(String).join('.'))),
+  ];
+  throw new Error(`Invalid backend configuration for: ${invalidVariables.join(', ')}.`);
+}
+
+if (result.data.NODE_ENV === 'production') {
+  const missing = [
+    !process.env.WEB_ORIGIN && 'WEB_ORIGIN',
+    !result.data.DATABASE_URL && 'DATABASE_URL',
+    !result.data.RATE_LIMIT_HMAC_KEY && 'RATE_LIMIT_HMAC_KEY',
+    !result.data.AWS_ACCESS_KEY_ID && 'AWS_ACCESS_KEY_ID',
+    !result.data.AWS_SECRET_ACCESS_KEY && 'AWS_SECRET_ACCESS_KEY',
+    !result.data.AWS_ENDPOINT_URL_S3 && 'AWS_ENDPOINT_URL_S3',
+    !result.data.AWS_REGION && 'AWS_REGION',
+  ].filter(Boolean);
+
+  if (missing.length > 0) {
+    throw new Error(`Missing required production configuration: ${missing.join(', ')}.`);
+  }
+
+  if (result.data.WEB_ORIGIN.some((origin) => !origin.startsWith('https://'))) {
+    throw new Error('Production WEB_ORIGIN values must use HTTPS.');
+  }
 }
 
 export const config = {
+  nodeEnv: result.data.NODE_ENV,
   port: result.data.PORT,
-  webOrigin: result.data.WEB_ORIGIN,
+  webOrigins: result.data.WEB_ORIGIN,
+  rateLimitHmacKey: result.data.RATE_LIMIT_HMAC_KEY ?? 'development-only-rate-limit-key',
+  trustProxy: result.data.NODE_ENV === 'production' ? 1 : false,
 };

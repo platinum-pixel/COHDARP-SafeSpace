@@ -72,6 +72,7 @@ export interface CaseReport {
   status: CaseStatus;
   assignedReviewer: string;
   evidence: EvidenceFile[];
+  evidenceUploadWarnings?: string[];
   reporterPreferredContact?: string;
   reporterContactDetail?: string;
   involvedHandle?: string;

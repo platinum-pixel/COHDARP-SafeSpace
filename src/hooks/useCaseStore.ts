@@ -61,8 +61,8 @@ export function useCaseStore() {
   }, []);
 
   const submitReport = useCallback(
-    async (formData: ReportFormData): Promise<CaseReport> => {
-      const created = await apiClient.submitReport(formData);
+    async (formData: ReportFormData, evidenceFiles?: File[]): Promise<CaseReport> => {
+      const created = await apiClient.submitReport(formData, evidenceFiles);
       if (!API_CONFIG.USE_MOCK_BACKEND) return created;
 
       const nextCases = [created, ...cases];

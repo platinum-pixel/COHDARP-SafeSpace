@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Footer } from './components/layout/Footer';
 import { Navbar } from './components/layout/Navbar';
 import { useCaseStore } from './hooks/useCaseStore';
+import { API_CONFIG } from './lib/api';
 import { AdminDashboardPage } from './screens/admin/AdminDashboardPage';
 import { AboutPage } from './screens/public/AboutPage';
 import { ContactPage } from './screens/public/ContactPage';
@@ -15,6 +16,7 @@ import type { AppRoute } from './types';
 function parseHashRoute(): AppRoute {
   if (typeof window === 'undefined') return 'home';
   const raw = window.location.hash.replace(/^#\/?/, '').trim() as AppRoute;
+  if (raw === 'admin' && API_CONFIG.IS_PRODUCTION) return 'home';
   const valid: AppRoute[] = [
     'home',
     'about',
@@ -57,6 +59,12 @@ export default function App() {
   }, []);
 
   const navigate = useCallback((nextRoute: AppRoute, sectionId?: string) => {
+    if (nextRoute === 'admin' && API_CONFIG.IS_PRODUCTION) {
+      setRoute('home');
+      window.location.hash = '#/';
+      return;
+    }
+
     if (nextRoute === 'how-it-works') {
       setRoute('home');
       window.location.hash = '#/how-it-works';

@@ -1,15 +1,31 @@
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 import { config } from './config.js';
+import { checkEvidenceStorage } from './lib/evidence-storage.js';
+import { getPrismaClient } from './lib/prisma.js';
 import { reportsRouter } from './routes/reports.js';
 
 export const app = express();
 
-app.use(cors({ origin: config.webOrigin }));
+app.disable('x-powered-by');
+app.set('trust proxy', config.trustProxy);
+app.use(helmet());
+app.use(cors({ origin: config.webOrigins }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_request, response) => {
   response.status(200).json({ status: 'ok', service: 'cohdarp-api' });
+});
+
+app.get('/api/ready', async (_request, response, next) => {
+  try {
+    await getPrismaClient().$queryRaw`SELECT 1`;
+    await checkEvidenceStorage();
+    response.status(200).json({ status: 'ready', service: 'cohdarp-api' });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use('/api/reports', reportsRouter);

@@ -6,6 +6,13 @@ import type {
   ReportFormData,
 } from '../types';
 
+const isProductionBuild = process.env.NODE_ENV === 'production';
+const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
+
+if (isProductionBuild && !configuredApiBaseUrl) {
+  throw new Error('NEXT_PUBLIC_API_BASE_URL must be configured for production builds.');
+}
+
 /**
  * Backend Integration Boundary
  *
@@ -13,11 +20,9 @@ import type {
  * NEXT_PUBLIC_API_BASE_URL to use the Express API.
  */
 export const API_CONFIG = {
-  USE_MOCK_BACKEND: process.env.NEXT_PUBLIC_USE_MOCK_BACKEND !== 'false',
-  BASE_URL: (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api').replace(
-    /\/+$/,
-    ''
-  ),
+  IS_PRODUCTION: isProductionBuild,
+  USE_MOCK_BACKEND: !isProductionBuild && process.env.NEXT_PUBLIC_USE_MOCK_BACKEND !== 'false',
+  BASE_URL: (configuredApiBaseUrl || 'http://localhost:4000/api').replace(/\/+$/, ''),
   ENDPOINTS: {
     SUBMIT_REPORT: '/reports',
     TRACK_REPORT: '/reports/track',
@@ -116,6 +121,23 @@ interface ApiTrackedReport {
     content: string;
     createdAt: string;
   }>;
+  evidence: Array<{
+    id: string;
+    name: string;
+    sizeBytes: number;
+    mimeType: string;
+    sha256: string;
+    uploadedAt: string;
+  }>;
+}
+
+interface ApiEvidence {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  mimeType: string;
+  sha256: string;
+  uploadedAt: string;
 }
 
 interface ApiFollowUp {
@@ -138,6 +160,18 @@ const API_STATUS_LABELS: Record<ApiReportStatus, CaseStatus> = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function isApiEvidence(value: unknown): value is ApiEvidence {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.sizeBytes === 'number' &&
+    typeof value.mimeType === 'string' &&
+    typeof value.sha256 === 'string' &&
+    typeof value.uploadedAt === 'string'
+  );
 }
 
 async function postJson<T>(path: string, payload: unknown): Promise<T> {
@@ -217,11 +251,18 @@ function mapApiReport(report: ApiTrackedReport, verificationCode: string): CaseR
     updatedAt: report.updatedAt,
     status: API_STATUS_LABELS[report.status],
     assignedReviewer: report.assignedReviewer,
-    evidence: [],
     reporterPreferredContact: report.reporterPreferredContact ?? undefined,
     involvedHandle: report.involvedHandle ?? undefined,
     safetyGuidanceRequested: report.safetyGuidanceRequested,
     notes,
+    evidence: report.evidence.map((file) => ({
+      id: file.id,
+      name: file.name,
+      sizeBytes: file.sizeBytes,
+      mimeType: file.mimeType,
+      uploadedAt: file.uploadedAt,
+      sha256Preview: `${file.sha256.slice(0, 12)}...${file.sha256.slice(-8)}`,
+    })),
     activityHistory,
     isSampleRecord: false,
   };
@@ -276,17 +317,15 @@ export const apiClient = {
     };
   },
 
-  async submitReport(payload: ReportFormData): Promise<CaseReport> {
+  async submitReport(payload: ReportFormData, evidenceFiles: File[] = []): Promise<CaseReport> {
     if (API_CONFIG.USE_MOCK_BACKEND) {
       return apiClient.submitReportPreview(payload);
     }
-    if (payload.evidence.length > 0) {
-      throw new Error(
-        'Secure evidence upload is not connected yet. Remove attachments before submitting this report.'
-      );
-    }
     if (!payload.category) {
       throw new Error('Choose an incident category before submitting.');
+    }
+    if (evidenceFiles.length !== payload.evidence.filter((file) => !file.isMockPlaceholder).length) {
+      throw new Error('Some selected evidence files are unavailable. Remove them and select them again.');
     }
 
     const created = await postJson<ApiCreatedReport>(
@@ -317,6 +356,29 @@ export const apiClient = {
           },
         ]
       : [];
+    const uploadedEvidence: CaseReport['evidence'] = [];
+    const evidenceUploadWarnings: string[] = [];
+
+    for (const file of evidenceFiles) {
+      try {
+        const uploaded = await apiClient.uploadEvidence(
+          created.reference,
+          created.verificationCode,
+          file
+        );
+        uploadedEvidence.push({
+          id: uploaded.id,
+          name: uploaded.name,
+          sizeBytes: uploaded.sizeBytes,
+          mimeType: uploaded.mimeType,
+          uploadedAt: uploaded.uploadedAt,
+          sha256Preview: `${uploaded.sha256.slice(0, 12)}...${uploaded.sha256.slice(-8)}`,
+        });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'Upload failed.';
+        evidenceUploadWarnings.push(`${file.name}: ${reason}`);
+      }
+    }
 
     return {
       id: created.reference,
@@ -332,7 +394,8 @@ export const apiClient = {
       updatedAt: created.submittedAt,
       status: 'New Submission',
       assignedReviewer: 'Unassigned',
-      evidence: [],
+      evidence: uploadedEvidence,
+      ...(evidenceUploadWarnings.length > 0 ? { evidenceUploadWarnings } : {}),
       reporterPreferredContact: payload.preferredContactMethod,
       reporterContactDetail: payload.contactEmail || undefined,
       involvedHandle: payload.involvedHandle || undefined,
@@ -357,6 +420,44 @@ export const apiClient = {
       verificationCode,
     });
     return mapApiReport(report, verificationCode);
+  },
+
+  async uploadEvidence(reference: string, verificationCode: string, file: File): Promise<ApiEvidence> {
+    let response: Response;
+    try {
+      const body = new FormData();
+      body.append('reference', reference);
+      body.append('verificationCode', verificationCode);
+      body.append('file', file, file.name);
+      response = await fetch(`${API_CONFIG.BASE_URL}/reports/track/evidence`, {
+        method: 'POST',
+        body,
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Network request failed.';
+      throw new Error(`Could not upload evidence. ${reason}`);
+    }
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new Error('The reporting service returned an invalid upload response.');
+    }
+    if (!isRecord(body)) {
+      throw new Error('The reporting service returned an unexpected upload response.');
+    }
+    if (!response.ok) {
+      throw new Error(
+        typeof body.error === 'string'
+          ? body.error
+          : `The reporting service returned HTTP ${response.status}.`
+      );
+    }
+    if (!isApiEvidence(body.data)) {
+      throw new Error('The reporting service response is missing uploaded evidence details.');
+    }
+    return body.data;
   },
 
   async addReporterFollowUp(
