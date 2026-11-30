@@ -1,8 +1,8 @@
 # Self-hosted deployment
 
-The frontend and Express API can be deployed as separate Docker containers on one Linux server. PostgreSQL and evidence files remain in the provisioned Neon production project; do not run a local database container or put database/storage credentials in the frontend.
+The frontend and Express API can be deployed as separate Docker containers on one Linux server or as separate Node services on Render. PostgreSQL and evidence files remain in the provisioned Neon production project; do not run a local database container or put database/storage credentials in the frontend.
 
-The repository also retains `render.yaml` as an optional Render deployment. The steps below are for hosting the application yourself and do not deploy anything automatically.
+The Render Blueprint in `render.yaml` configures one Node service per app, each building from its own directory. The Docker and self-hosted steps below are for hosting the application yourself and do not deploy anything automatically.
 
 ## Requirements
 
@@ -13,7 +13,13 @@ The repository also retains `render.yaml` as an optional Render deployment. The 
 
 The containers bind to localhost by default. Keep the API behind exactly one trusted reverse proxy, as configured by the production API. Configure the proxy's request-body limit to at least 12 MB for evidence uploads (the API accepts files up to 10 MB).
 
-## Configure production
+## Render deployment
+
+Create or update the Render services from the repository Blueprint in `render.yaml` so both services use the Node runtime. Set `NEXT_PUBLIC_API_BASE_URL` on the frontend to the public API URL ending in `/api`. Set `WEB_ORIGIN` on the API to the frontend's exact public HTTPS origin. Configure `DATABASE_URL`, `DIRECT_URL`, `RATE_LIMIT_HMAC_KEY`, and the four `AWS_*` object-storage variables on the API service; never add backend credentials to the frontend.
+
+If an existing Render service continues to run `docker build` after syncing the Blueprint, its runtime is still configured as Docker in Render. Change that service to Node if Render permits it, or create a new service from the Blueprint with Node selected. A repository change cannot override a service's saved Docker runtime setting.
+
+## Self-hosted Docker deployment
 
 On the server, clone this repository and create local environment files from the examples:
 

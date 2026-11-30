@@ -2,11 +2,12 @@ services:
   - type: web
     name: cohdarp-safespace-api
     runtime: node
+    rootDir: backend
     plan: starter
     region: ohio
-    buildCommand: npm ci && npm run build --workspace backend
-    preDeployCommand: npm run db:migrate:deploy --workspace backend
-    startCommand: npm run start --workspace backend
+    buildCommand: npm ci && npm run build
+    preDeployCommand: npm run db:migrate:deploy
+    startCommand: npm run start
     healthCheckPath: /api/ready
     envVars:
       - key: NODE_ENV
@@ -27,3 +28,19 @@ services:
         sync: false
       - key: AWS_REGION
         value: us-east-2
+
+  - type: web
+    name: cohdarp-safespace-frontend
+    runtime: node
+    rootDir: frontend
+    plan: starter
+    region: ohio
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_BASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_USE_MOCK_BACKEND
+        value: "false"
