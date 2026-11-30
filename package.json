@@ -4,36 +4,24 @@
   "version": "0.0.0",
   "type": "module",
   "workspaces": [
+    "frontend",
     "backend"
   ],
   "scripts": {
-    "dev": "next dev --hostname 0.0.0.0 --port 3000",
+    "dev": "npm run dev --workspace frontend",
     "dev:backend": "npm run dev --workspace backend",
-    "dev:all": "concurrently -k -n frontend,backend \"npm run dev\" \"npm run dev:backend\"",
-    "build": "next build --webpack",
-    "start": "next start --hostname 0.0.0.0 --port 3000",
+    "dev:all": "concurrently -k -n frontend,backend \"npm run dev --workspace frontend\" \"npm run dev --workspace backend\"",
+    "build": "npm run build --workspace frontend",
+    "build:frontend": "npm run build --workspace frontend",
+    "start": "npm run start --workspace frontend",
     "db:generate": "npm run db:generate --workspace backend",
     "db:migrate:dev": "npm run db:migrate:dev --workspace backend",
     "db:validate": "npm run db:validate --workspace backend",
-    "lint": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@google/genai": "^2.4.0",
-    "@neon/config": "^1.14.8",
-    "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
-    "next": "^16.4.6",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1"
+    "lint": "npm run lint --workspace frontend",
+    "test:backend": "npm run test --workspace backend"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
-    "@types/node": "^22.14.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "concurrently": "^9.2.1",
-    "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2"
+    "concurrently": "^9.2.1"
   },
   "allowScripts": {
     "argon2@0.44.0": true,

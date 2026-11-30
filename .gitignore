@@ -9,4 +9,5 @@ coverage/
 *.tsbuildinfo
 .env*
 !.env.example
+!frontend/.env.example
 .neon

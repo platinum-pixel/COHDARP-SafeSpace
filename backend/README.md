@@ -6,10 +6,10 @@ For production container deployment, see the repository's [self-hosted deploymen
 
 ## Local development
 
-1. Run `npm install` from the repository root.
+1. Run `npm install` in `backend/` for backend-only setup.
 2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL` to the team's pooled Neon development connection string and `DIRECT_URL` to its direct connection string. Prisma generation and migrations require `DIRECT_URL`; Express and its health check start without either value.
 3. Run `npm run db:generate --workspace backend`. Use `npm run db:migrate:dev --workspace backend -- --name <migration>` for schema changes during local development. Apply committed migrations to a database with `npm run db:migrate:deploy --workspace backend`.
-4. To use the live API from the frontend, set `NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api` and `NEXT_PUBLIC_USE_MOCK_BACKEND=false` in the repository-root `.env.local`. These are frontend configuration values; never put database credentials in this file. Restart Next.js after changing them.
+4. To use the live API from the frontend, set `NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api` and `NEXT_PUBLIC_USE_MOCK_BACKEND=false` in `frontend/.env.local`. These are frontend configuration values; never put database credentials in this file. Restart Next.js after changing them.
 5. Run both services with `npm run dev:all`.
 
 The frontend is served on port 3000, the API on port 4000, and the API health check is `GET /api/health`. Keep real connection strings out of source control and frontend variables.
