@@ -1,0 +1,254 @@
+@import "tailwindcss";
+
+:root {
+  /* COHDARP SafeSpace Institutional Blue & Safety Yellow Design System */
+  --color-primary-navy: #0B1F45;
+  --color-trust-blue: #174EA6;
+  --color-safety-yellow: #F5B800;
+  --color-white: #FFFFFF;
+  --color-soft-bg: #F5F7FA;
+  --color-border-grey: #E5E9F0;
+  --color-primary-text: #172033;
+  --color-secondary-text: #667085;
+
+  /* Semantic Colours */
+  --color-success: #16865B;
+  --color-warning: #D99A16;
+  --color-error: #D64545;
+  --color-info: #2873C8;
+
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Motion Curves & Durations */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color: var(--color-primary-text);
+    background-color: var(--color-soft-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-trust-blue);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   KEYFRAME MICRO-ANIMATIONS (Opacity & Transform Only)
+   ========================================================================= */
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes heroEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes modalBackdropEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dropdownEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawerSlideLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes feedbackEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes subtleStatusPop {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* =========================================================================
+   COMPOSED ANIMATION & INTERACTION UTILITIES
+   ========================================================================= */
+
+.animate-page-enter {
+  animation: pageEnter 340ms var(--ease-out-expo) both;
+}
+
+.animate-section-enter {
+  animation: pageEnter 360ms var(--ease-out-expo) both;
+  animation-delay: var(--stagger-delay, 0ms);
+}
+
+.animate-hero-title {
+  animation: heroEnter 420ms var(--ease-out-expo) both;
+}
+
+.animate-hero-subtitle {
+  animation: heroEnter 420ms var(--ease-out-expo) 70ms both;
+}
+
+.animate-hero-actions {
+  animation: heroEnter 420ms var(--ease-out-expo) 130ms both;
+}
+
+.animate-modal-backdrop {
+  animation: modalBackdropEnter 190ms ease-out both;
+}
+
+.animate-modal-panel {
+  animation: modalPanelEnter 220ms var(--ease-out-expo) both;
+}
+
+.animate-dropdown-in {
+  animation: dropdownEnter 190ms var(--ease-out-expo) both;
+}
+
+.animate-drawer-left {
+  animation: drawerSlideLeft 230ms var(--ease-out-expo) both;
+}
+
+.animate-feedback-in {
+  animation: feedbackEnter 220ms var(--ease-out-expo) both;
+}
+
+.animate-status-change {
+  animation: subtleStatusPop 240ms var(--ease-out-expo) both;
+}
+
+/* Interactive Surface & Form Controls */
+.interactive-card {
+  transition:
+    transform 220ms var(--ease-out-expo),
+    box-shadow 220ms var(--ease-out-expo),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.interactive-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(23, 78, 166, 0.35);
+  box-shadow: 0 6px 18px rgba(11, 31, 69, 0.06);
+}
+
+.interactive-card:active {
+  transform: translateY(0);
+}
+
+.form-control {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.form-control:focus {
+  border-color: var(--color-trust-blue);
+  box-shadow: 0 0 0 3px rgba(23, 78, 166, 0.12);
+  outline: none;
+}
+
+/* =========================================================================
+   REDUCED MOTION COMPLIANCE
+   ========================================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .interactive-card:hover {
+    transform: none;
+  }
+}
