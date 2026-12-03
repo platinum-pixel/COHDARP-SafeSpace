@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
   S3Client,
@@ -63,4 +64,25 @@ export async function deleteEvidence(key: string): Promise<void> {
       Key: key,
     })
   );
+}
+
+export async function readEvidence(key: string): Promise<{ body: Buffer; contentType?: string }> {
+  if (!storageClient) {
+    throw new Error('Evidence storage is not configured for this environment.');
+  }
+
+  const result = await storageClient.send(
+    new GetObjectCommand({
+      Bucket: EVIDENCE_BUCKET,
+      Key: key,
+    })
+  );
+  if (!result.Body) {
+    throw new Error('The evidence object returned no content.');
+  }
+
+  return {
+    body: Buffer.from(await result.Body.transformToByteArray()),
+    contentType: result.ContentType,
+  };
 }

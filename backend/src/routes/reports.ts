@@ -60,7 +60,6 @@ async function findVerifiedReport(credentials: ReportTracking) {
       incidentTime: true,
       description: true,
       isOngoing: true,
-      assignedReviewer: true,
       reporterPreferredContact: true,
       involvedHandle: true,
       safetyGuidanceRequested: true,
@@ -206,6 +205,14 @@ reportsRouter.post('/track', trackingRateLimit, async (request, response, next) 
         uploadedAt: true,
       },
     });
+    const activity = await getPrismaClient().caseActivity.findMany({
+      where: {
+        reportId: report.id,
+        action: { in: ['REPORT_SUBMITTED', 'STATUS_UPDATED', 'FOLLOW_UP_ADDED'] },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, action: true, createdAt: true },
+    });
 
     response.status(200).json({
       data: {
@@ -217,13 +224,18 @@ reportsRouter.post('/track', trackingRateLimit, async (request, response, next) 
         incidentTime: report.incidentTime,
         description: report.description,
         isOngoing: report.isOngoing,
-        assignedReviewer: report.assignedReviewer,
+        assignedReviewer: 'Case Review Team',
         reporterPreferredContact: report.reporterPreferredContact,
         involvedHandle: report.involvedHandle,
         safetyGuidanceRequested: report.safetyGuidanceRequested,
         submittedAt: report.createdAt,
         updatedAt: report.updatedAt,
         notes,
+        activity: activity.map((item) => ({
+          id: item.id,
+          action: item.action,
+          timestamp: item.createdAt,
+        })),
         evidence: evidence.map((item) => ({
           id: item.id,
           name: item.originalName,

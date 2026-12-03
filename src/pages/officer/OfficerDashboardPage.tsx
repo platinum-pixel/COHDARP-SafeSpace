@@ -34,8 +34,8 @@ interface OfficerDashboardPageProps {
   officerSession: OfficerSession;
   officerCases: CaseReport[];
   findOfficerCaseById: (caseId: string) => CaseReport | null;
-  onUpdateStatus: (caseId: string, nextStatus: CaseStatus) => { ok: boolean; error?: string };
-  onAddInternalNote: (caseId: string, content: string) => { ok: boolean; error?: string };
+  onUpdateStatus: (caseId: string, nextStatus: CaseStatus) => Promise<{ ok: boolean; error?: string }>;
+  onAddInternalNote: (caseId: string, content: string) => Promise<{ ok: boolean; error?: string }>;
   notifications: OfficerNotification[];
   onMarkNotificationRead: (id: string) => void;
   onMarkAllNotificationsRead: () => void;

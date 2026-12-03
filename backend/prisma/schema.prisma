@@ -14,30 +14,56 @@ enum ReportStatus {
   RESOLVED
 }
 
+enum StaffRole {
+  ADMIN
+  CASE_OFFICER
+}
+
 model Report {
-  id                       String        @id @default(cuid())
-  reference                String        @unique
+  id                       String              @id @default(cuid())
+  reference                String              @unique
   verificationCodeHash     String
   category                 String
   platform                 String
-  incidentDate             DateTime      @db.Date
+  incidentDate             DateTime            @db.Date
   incidentTime             String
-  description              String        @db.Text
+  description              String              @db.Text
   isOngoing                String
-  status                   ReportStatus  @default(NEW_SUBMISSION)
-  assignedReviewer         String        @default("Unassigned")
+  status                   ReportStatus        @default(NEW_SUBMISSION)
+  assignedReviewer         String              @default("Unassigned")
+  assignedOfficerId        String?
+  assignedAt               DateTime?
   reporterAlias            String?
   reporterPreferredContact String?
   reporterContactDetail    String?
   involvedHandle           String?
-  safetyGuidanceRequested  Boolean       @default(false)
-  createdAt                DateTime      @default(now())
-  updatedAt                DateTime      @updatedAt
+  safetyGuidanceRequested  Boolean             @default(false)
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
   evidence                 Evidence[]
   notes                    CaseNote[]
   activity                 CaseActivity[]
+  assignedOfficer          StaffAccount?       @relation("AssignedReports", fields: [assignedOfficerId], references: [id], onDelete: SetNull)
+  notifications            StaffNotification[]
 
   @@index([status, createdAt])
+  @@index([assignedOfficerId, status, updatedAt])
+}
+
+model StaffAccount {
+  id            String              @id @default(cuid())
+  authUserId    String?             @unique
+  email         String              @unique
+  fullName      String
+  role          StaffRole
+  department    String?
+  isActive      Boolean             @default(true)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  assignments   Report[]            @relation("AssignedReports")
+  notifications StaffNotification[]
+
+  @@index([role, isActive])
 }
 
 model Evidence {
@@ -79,10 +105,117 @@ model CaseActivity {
   @@index([reportId, createdAt])
 }
 
+model StaffNotification {
+  id             String       @id @default(cuid())
+  staffAccountId String
+  reportId       String
+  type           String
+  title          String
+  message        String
+  createdAt      DateTime     @default(now())
+  readAt         DateTime?
+  staffAccount   StaffAccount @relation(fields: [staffAccountId], references: [id], onDelete: Cascade)
+  report         Report       @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([staffAccountId, readAt, createdAt])
+}
+
 model RateLimitBucket {
   key       String   @id
   count     Int
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+model User {
+  id               String      @id
+  name             String
+  email            String
+  emailVerified    Boolean     @default(false)
+  image            String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  twoFactorEnabled Boolean?    @default(false)
+  sessions         Session[]
+  accounts         Account[]
+  twofactors       TwoFactor[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+
+model Jwks {
+  id         String    @id
+  publicKey  String
+  privateKey String
+  createdAt  DateTime
+  expiresAt  DateTime?
+  alg        String?
+  crv        String?
+
+  @@map("jwks")
 }

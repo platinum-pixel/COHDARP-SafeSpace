@@ -38,10 +38,12 @@ services:
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?Set NEXT_PUBLIC_API_BASE_URL in .env.deploy}
+    environment:
+      API_BASE_URL: ${API_BASE_URL:-http://api:4000/api}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:

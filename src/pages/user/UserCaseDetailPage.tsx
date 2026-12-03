@@ -13,7 +13,7 @@ import type { AppPath, CaseReport, CaseStatus } from '../../types';
 
 interface UserCaseDetailPageProps {
   caseRecord: CaseReport | null;
-  onAddFollowUp: (caseId: string, content: string) => boolean;
+  onAddFollowUp: (caseId: string, content: string) => Promise<boolean>;
   onNavigate: (path: AppPath) => void;
 }
 
@@ -31,6 +31,8 @@ export function UserCaseDetailPage({
 }: UserCaseDetailPageProps) {
   const [followUpText, setFollowUpText] = useState('');
   const [submittedNote, setSubmittedNote] = useState(false);
+  const [followUpError, setFollowUpError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!caseRecord) {
     return (
@@ -54,12 +56,20 @@ export function UserCaseDetailPage({
     );
   }
 
-  const handleFollowUp = (e: React.FormEvent) => {
+  const handleFollowUp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!followUpText.trim()) return;
-    if (onAddFollowUp(caseRecord.id, followUpText)) {
-      setFollowUpText('');
-      setSubmittedNote(true);
+    setIsSubmitting(true);
+    setFollowUpError('');
+    try {
+      if (await onAddFollowUp(caseRecord.id, followUpText)) {
+        setFollowUpText('');
+        setSubmittedNote(true);
+      } else {
+        setFollowUpError('Unable to verify this report session. Track it again before submitting.');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -162,9 +172,19 @@ export function UserCaseDetailPage({
               placeholder="Share additional context, links, or timeline details…"
               className="form-control w-full p-3 rounded-lg border border-[#E5E9F0] bg-white text-sm text-[#172033]"
             />
+            {followUpError && (
+              <p role="alert" className="text-xs text-[#D64545]">
+                {followUpError}
+              </p>
+            )}
             <div className="flex items-center justify-between gap-3">
-              <Button type="submit" variant="blue" size="sm" disabled={!followUpText.trim()}>
-                Send Update
+              <Button
+                type="submit"
+                variant="blue"
+                size="sm"
+                disabled={!followUpText.trim() || isSubmitting}
+              >
+                {isSubmitting ? 'Sending…' : 'Send Update'}
               </Button>
               {submittedNote && (
                 <span className="animate-feedback-in text-xs font-semibold text-[#16865B]">

@@ -11,7 +11,6 @@ import {
   FolderOpen,
   Inbox,
   MessageSquareText,
-  RotateCcw,
   Search,
   UserCheck,
 } from 'lucide-react';
@@ -21,13 +20,15 @@ import { FolderCard } from '../../components/ui/FolderCard';
 import { Modal } from '../../components/ui/Modal';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { API_CONFIG, formatBytes, formatDateOnly, formatDateTime } from '../../lib/api';
-import { INCIDENT_CATEGORIES, SAMPLE_REVIEWERS } from '../../lib/mockData';
+import { useEvidencePreview } from '../../hooks/useEvidencePreview';
+import { INCIDENT_CATEGORIES } from '../../lib/mockData';
 import type {
   AppPath,
   AuditLogEntry,
   CaseReport,
   CaseStatus,
   EvidenceFile,
+  OfficerAccount,
 } from '../../types';
 
 interface AdminDashboardPageProps {
@@ -36,9 +37,10 @@ interface AdminDashboardPageProps {
   onNavigate: (path: AppPath, statusHint?: string) => void;
   adminCases: CaseReport[];
   adminAuditLogs: AuditLogEntry[];
-  onUpdateCaseStatus: (caseId: string, status: CaseStatus, reviewer?: string) => void;
-  onAddAdminCaseNote: (caseId: string, content: string, isInternal?: boolean) => void;
-  onResetDemoData: () => void;
+  onUpdateCaseStatus: (caseId: string, status: CaseStatus, officerId?: string) => Promise<void>;
+  onAddAdminCaseNote: (caseId: string, content: string, isInternal?: boolean) => Promise<void>;
+  onCreateOfficer: (input: { email: string; fullName: string; department?: string }) => Promise<void>;
+  officers: OfficerAccount[];
 }
 
 const PAGE_SIZE = 6;
@@ -58,7 +60,8 @@ export function AdminDashboardPage({
   adminAuditLogs,
   onUpdateCaseStatus,
   onAddAdminCaseNote,
-  onResetDemoData,
+  onCreateOfficer,
+  officers,
 }: AdminDashboardPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
@@ -82,12 +85,52 @@ export function AdminDashboardPage({
   const [noteIsInternal, setNoteIsInternal] = useState(true);
   const [updateSavedBanner, setUpdateSavedBanner] = useState(false);
   const [noteSaved, setNoteSaved] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [newOfficerName, setNewOfficerName] = useState('');
+  const [newOfficerEmail, setNewOfficerEmail] = useState('');
+  const [newOfficerDepartment, setNewOfficerDepartment] = useState('');
+  const [officerProvisionError, setOfficerProvisionError] = useState('');
+  const [officerProvisionSuccess, setOfficerProvisionSuccess] = useState('');
+  const [isProvisioningOfficer, setIsProvisioningOfficer] = useState(false);
 
   const [inspectEvidence, setInspectEvidence] = useState<{
     file: EvidenceFile;
     caseRef: string;
   } | null>(null);
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const evidencePreview = useEvidencePreview(
+    inspectEvidence?.caseRef ?? null,
+    inspectEvidence?.file ?? null,
+    Boolean(inspectEvidence)
+  );
+
+  async function handleCreateOfficer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setOfficerProvisionError('');
+    setOfficerProvisionSuccess('');
+    setIsProvisioningOfficer(true);
+    try {
+      await onCreateOfficer({
+        email: newOfficerEmail.trim(),
+        fullName: newOfficerName.trim(),
+        ...(newOfficerDepartment.trim()
+          ? { department: newOfficerDepartment.trim() }
+          : {}),
+      });
+      setOfficerProvisionSuccess(
+        'Officer access is provisioned. The officer must sign up with this verified email to activate their account.'
+      );
+      setNewOfficerName('');
+      setNewOfficerEmail('');
+      setNewOfficerDepartment('');
+    } catch (error) {
+      setOfficerProvisionError(
+        error instanceof Error ? error.message : 'Unable to provision this case officer.'
+      );
+    } finally {
+      setIsProvisioningOfficer(false);
+    }
+  }
 
   useEffect(() => {
     setStatusFilter(statusFilterHint || 'All');
@@ -97,10 +140,11 @@ export function AdminDashboardPage({
   useEffect(() => {
     if (selectedCase) {
       setDraftStatus(selectedCase.status);
-      setDraftReviewer(selectedCase.assignedReviewer);
+      setDraftReviewer(selectedCase.assignedOfficerId ?? 'Unassigned');
       setDraftNote('');
       setUpdateSavedBanner(false);
       setNoteSaved(false);
+      setActionError('');
     }
   }, [selectedCase]);
 
@@ -189,30 +233,56 @@ export function AdminDashboardPage({
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
   }, [adminCases]);
 
-  const handleSaveCaseControls = () => {
+  const handleSaveCaseControls = async () => {
     if (!selectedCase) return;
-    onUpdateCaseStatus(selectedCase.id, draftStatus, draftReviewer);
-    setUpdateSavedBanner(true);
-    window.setTimeout(() => setUpdateSavedBanner(false), 2500);
+    setIsSaving(true);
+    setActionError('');
+    try {
+      await onUpdateCaseStatus(selectedCase.id, draftStatus, draftReviewer);
+      setUpdateSavedBanner(true);
+      window.setTimeout(() => setUpdateSavedBanner(false), 2500);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Unable to update the case.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleAddNoteSubmit = (e: React.FormEvent) => {
+  const handleAddNoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCase || !draftNote.trim()) return;
-    onAddAdminCaseNote(selectedCase.id, draftNote, noteIsInternal);
-    setDraftNote('');
-    setNoteSaved(true);
-    window.setTimeout(() => setNoteSaved(false), 2400);
+    setIsSaving(true);
+    setActionError('');
+    try {
+      await onAddAdminCaseNote(selectedCase.id, draftNote, noteIsInternal);
+      setDraftNote('');
+      setNoteSaved(true);
+      window.setTimeout(() => setNoteSaved(false), 2400);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Unable to add the case note.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleQuickAssign = (c: CaseReport, nextReviewer: string) => {
-    onUpdateCaseStatus(c.id, c.status, nextReviewer);
-    setAssignmentSavedId(c.id);
-    window.setTimeout(() => setAssignmentSavedId(null), 1800);
+  const handleQuickAssign = async (c: CaseReport, nextReviewer: string) => {
+    setActionError('');
+    try {
+      await onUpdateCaseStatus(c.id, c.status, nextReviewer);
+      setAssignmentSavedId(c.id);
+      window.setTimeout(() => setAssignmentSavedId(null), 1800);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Unable to update the assignment.');
+    }
   };
 
   return (
     <div className="space-y-7">
+      {actionError && (
+        <p role="alert" className="rounded-lg border border-[#D64545]/35 bg-[#FDF0F0] p-3 text-xs text-[#8F2424]">
+          {actionError}
+        </p>
+      )}
       {/* CASE DETAIL VIEW (/admin/reports/[id]) */}
       {detailCaseId ? (
         selectedCase ? (
@@ -499,16 +569,17 @@ export function AdminDashboardPage({
                       onChange={(e) => setDraftReviewer(e.target.value)}
                       className="form-control w-full h-10 px-3 rounded-lg border border-[#E5E9F0] bg-white text-sm text-[#172033]"
                     >
-                      {SAMPLE_REVIEWERS.map((rev) => (
-                        <option key={rev} value={rev}>
-                          {rev}
+                      <option value="Unassigned">Unassigned</option>
+                      {officers.map((officer) => (
+                        <option key={officer.id} value={officer.id}>
+                          {officer.displayLabel}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  <Button variant="primary" className="w-full" onClick={handleSaveCaseControls}>
-                    Update Case Status
+                  <Button variant="primary" className="w-full" onClick={handleSaveCaseControls} disabled={isSaving}>
+                    {isSaving ? 'Saving…' : 'Update Case Status'}
                   </Button>
 
                   {updateSavedBanner && (
@@ -517,7 +588,7 @@ export function AdminDashboardPage({
                       className="animate-feedback-in text-xs font-semibold text-[#16865B] flex items-center gap-1.5"
                     >
                       <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>Case status updated in prototype session.</span>
+                      <span>Case status and assignment saved.</span>
                     </p>
                   )}
                 </div>
@@ -1042,13 +1113,14 @@ export function AdminDashboardPage({
                         <div className="flex items-center gap-2">
                           <select
                             aria-label={`Assign reviewer for ${c.reference}`}
-                            value={c.assignedReviewer}
-                            onChange={(e) => handleQuickAssign(c, e.target.value)}
+                            value={c.assignedOfficerId ?? 'Unassigned'}
+                            onChange={(e) => void handleQuickAssign(c, e.target.value)}
                             className="form-control h-9 px-3 rounded-lg border border-[#E5E9F0] bg-white text-xs text-[#172033]"
                           >
-                            {SAMPLE_REVIEWERS.map((rev) => (
-                              <option key={rev} value={rev}>
-                                {rev}
+                            <option value="Unassigned">Unassigned</option>
+                            {officers.map((officer) => (
+                              <option key={officer.id} value={officer.id}>
+                                {officer.displayLabel}
                               </option>
                             ))}
                           </select>
@@ -1293,9 +1365,67 @@ export function AdminDashboardPage({
               Admin Settings
             </h1>
             <p className="text-sm text-[#667085] mt-1">
-              Review API integration endpoints and reset demonstration data.
+              Review the connected backend workflows.
             </p>
           </div>
+
+          <section className="bg-white rounded-2xl border border-[#E5E9F0] p-6 space-y-4">
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#172033]">
+                Provision a Case Officer
+              </h2>
+              <p className="text-sm text-[#667085] mt-1">
+                The officer must sign up with the provisioned email and verify it before staff
+                access is activated.
+              </p>
+            </div>
+            <form onSubmit={handleCreateOfficer} className="grid gap-4 sm:grid-cols-2">
+              <label className="space-y-1 text-sm text-[#344054]">
+                <span>Full name</span>
+                <input
+                  required
+                  maxLength={100}
+                  value={newOfficerName}
+                  onChange={(event) => setNewOfficerName(event.target.value)}
+                  className="form-control h-10 w-full rounded-lg border border-[#E5E9F0] px-3"
+                />
+              </label>
+              <label className="space-y-1 text-sm text-[#344054]">
+                <span>Verified work email</span>
+                <input
+                  required
+                  type="email"
+                  value={newOfficerEmail}
+                  onChange={(event) => setNewOfficerEmail(event.target.value)}
+                  className="form-control h-10 w-full rounded-lg border border-[#E5E9F0] px-3"
+                />
+              </label>
+              <label className="space-y-1 text-sm text-[#344054] sm:col-span-2">
+                <span>Department (optional)</span>
+                <input
+                  maxLength={100}
+                  value={newOfficerDepartment}
+                  onChange={(event) => setNewOfficerDepartment(event.target.value)}
+                  className="form-control h-10 w-full rounded-lg border border-[#E5E9F0] px-3"
+                />
+              </label>
+              {officerProvisionError && (
+                <p className="text-sm text-[#B42318] sm:col-span-2" role="alert">
+                  {officerProvisionError}
+                </p>
+              )}
+              {officerProvisionSuccess && (
+                <p className="text-sm text-[#16865B] sm:col-span-2" role="status">
+                  {officerProvisionSuccess}
+                </p>
+              )}
+              <div className="sm:col-span-2">
+                <Button type="submit" variant="navy" size="sm" disabled={isProvisioningOfficer}>
+                  {isProvisioningOfficer ? 'Provisioning…' : 'Provision Officer'}
+                </Button>
+              </div>
+            </form>
+          </section>
 
           <section className="bg-white rounded-2xl border border-[#E5E9F0] p-6 space-y-5">
             <div>
@@ -1303,10 +1433,9 @@ export function AdminDashboardPage({
                 Backend Integration Readiness
               </h2>
               <p className="text-sm text-[#667085] mt-1 leading-relaxed">
-                This frontend operates in demonstration mode using session storage and fictional
-                sample records. REST endpoints are isolated in{' '}
-                <code className="font-mono text-xs text-[#174EA6]">src/lib/api.ts</code> for
-                connection to a Node.js + Express.js backend, PostgreSQL, and private storage.
+                Staff access requires password and email OTP verification; role assignments are enforced by the API.
+                Reports, notes, assignments, notifications, and audit activity are stored in the
+                development database.
               </p>
             </div>
 
@@ -1326,30 +1455,12 @@ export function AdminDashboardPage({
                   {API_CONFIG.ENDPOINTS.UPLOAD_EVIDENCE}
                 </li>
                 <li>
-                  GET/PATCH {API_CONFIG.BASE_URL}
-                  {API_CONFIG.ENDPOINTS.ADMIN_CASES}
+                  GET/PATCH {API_CONFIG.BASE_URL}/staff/cases
                 </li>
                 <li>
-                  GET {API_CONFIG.BASE_URL}
-                  {API_CONFIG.ENDPOINTS.ADMIN_AUDIT_LOGS}
+                  GET {API_CONFIG.BASE_URL}/staff/audit-log
                 </li>
               </ul>
-            </div>
-
-            <div className="pt-4 border-t border-[#E5E9F0] flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-[#172033]">
-                  Reset Demonstration Dataset
-                </p>
-                <p className="text-xs text-[#667085]">
-                  Restore the initial fictional sample records and clear prototype changes from this
-                  browser session.
-                </p>
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => setConfirmResetOpen(true)}>
-                <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                <span>Reset Sample Data</span>
-              </Button>
             </div>
           </section>
         </div>
@@ -1391,16 +1502,31 @@ export function AdminDashboardPage({
               </div>
             </div>
 
-            {inspectEvidence.file.previewUrl ? (
+            {evidencePreview.loading ? (
+              <p className="p-6 text-center text-sm text-[#667085]" role="status">
+                Retrieving authorised evidence…
+              </p>
+            ) : evidencePreview.error ? (
+              <p className="p-6 text-center text-sm text-[#B42318]" role="alert">
+                {evidencePreview.error}
+              </p>
+            ) : inspectEvidence.file.mimeType.startsWith('image/') && evidencePreview.previewUrl ? (
               <img
-                src={inspectEvidence.file.previewUrl}
+                src={evidencePreview.previewUrl}
                 alt={`Evidence attachment ${inspectEvidence.file.name}`}
                 className="w-full max-h-72 object-contain rounded-lg border border-[#E5E9F0] bg-[#F5F7FA]"
               />
+            ) : inspectEvidence.file.mimeType === 'application/pdf' && evidencePreview.previewUrl ? (
+              <a
+                href={evidencePreview.previewUrl}
+                download={inspectEvidence.file.name}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E5E9F0] px-4 py-2 text-sm font-medium text-[#174EA6] hover:bg-[#F5F7FA]"
+              >
+                Download authorised PDF
+              </a>
             ) : (
               <div className="p-6 rounded-xl border border-dashed border-[#E5E9F0] text-center text-xs text-[#667085]">
-                Sample attachment placeholder. In production, authorised reviewers retrieve
-                encrypted objects via time-limited signed URLs from private storage.
+                This evidence file is not available for preview.
               </div>
             )}
 
@@ -1413,29 +1539,6 @@ export function AdminDashboardPage({
         )}
       </Modal>
 
-      {/* Reset Confirmation Modal */}
-      <Modal
-        isOpen={confirmResetOpen}
-        onClose={() => setConfirmResetOpen(false)}
-        title="Reset Sample Data?"
-        description="This will restore the default fictional case records and audit logs in your browser session."
-      >
-        <div className="flex justify-end gap-3 pt-2">
-          <Button variant="secondary" size="sm" onClick={() => setConfirmResetOpen(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              onResetDemoData();
-              setConfirmResetOpen(false);
-            }}
-          >
-            Confirm Reset
-          </Button>
-        </div>
-      </Modal>
     </div>
   );
 }

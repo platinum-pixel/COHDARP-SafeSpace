@@ -13,12 +13,13 @@ import { Modal } from '../../components/ui/Modal';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { formatBytes, formatDateTime } from '../../lib/api';
 import { ALLOWED_OFFICER_STATUS_TRANSITIONS, CASE_STATUS_TO_CODE } from '../../lib/mockData';
+import { useEvidencePreview } from '../../hooks/useEvidencePreview';
 import type { AppPath, CaseReport, CaseStatus, EvidenceFile } from '../../types';
 
 interface OfficerCaseDetailPageProps {
   caseRecord: CaseReport | null;
-  onUpdateStatus: (caseId: string, nextStatus: CaseStatus) => { ok: boolean; error?: string };
-  onAddInternalNote: (caseId: string, content: string) => { ok: boolean; error?: string };
+  onUpdateStatus: (caseId: string, nextStatus: CaseStatus) => Promise<{ ok: boolean; error?: string }>;
+  onAddInternalNote: (caseId: string, content: string) => Promise<{ ok: boolean; error?: string }>;
   onNavigate: (path: AppPath) => void;
 }
 
@@ -36,7 +37,13 @@ export function OfficerCaseDetailPage({
   const [noteDraft, setNoteDraft] = useState('');
   const [noteError, setNoteError] = useState('');
   const [noteSaved, setNoteSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [inspectEvidence, setInspectEvidence] = useState<EvidenceFile | null>(null);
+  const evidencePreview = useEvidencePreview(
+    caseRecord?.reference ?? null,
+    inspectEvidence,
+    Boolean(inspectEvidence)
+  );
 
   const allowedTransitions = caseRecord
     ? ALLOWED_OFFICER_STATUS_TRANSITIONS[caseRecord.status]
@@ -74,32 +81,42 @@ export function OfficerCaseDetailPage({
     );
   }
 
-  const handleStatusUpdate = () => {
+  const handleStatusUpdate = async () => {
     if (!selectedNextStatus) return;
-    const res = onUpdateStatus(caseRecord.id, selectedNextStatus);
-    if (res.ok) {
-      setStatusFeedback({
-        type: 'success',
-        message: `Status updated to "${selectedNextStatus}".`,
-      });
-    } else {
-      setStatusFeedback({
-        type: 'error',
-        message: res.error || 'Unable to update status.',
-      });
+    setIsSaving(true);
+    try {
+      const res = await onUpdateStatus(caseRecord.id, selectedNextStatus);
+      if (res.ok) {
+        setStatusFeedback({
+          type: 'success',
+          message: `Status updated to "${selectedNextStatus}".`,
+        });
+      } else {
+        setStatusFeedback({
+          type: 'error',
+          message: res.error || 'Unable to update status.',
+        });
+      }
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const handleNoteSubmit = (e: React.FormEvent) => {
+  const handleNoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = onAddInternalNote(caseRecord.id, noteDraft);
-    if (res.ok) {
-      setNoteDraft('');
-      setNoteError('');
-      setNoteSaved(true);
-      window.setTimeout(() => setNoteSaved(false), 2400);
-    } else {
-      setNoteError(res.error || 'Unable to record internal note.');
+    setIsSaving(true);
+    try {
+      const res = await onAddInternalNote(caseRecord.id, noteDraft);
+      if (res.ok) {
+        setNoteDraft('');
+        setNoteError('');
+        setNoteSaved(true);
+        window.setTimeout(() => setNoteSaved(false), 2400);
+      } else {
+        setNoteError(res.error || 'Unable to record internal note.');
+      }
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -274,8 +291,8 @@ export function OfficerCaseDetailPage({
                 </p>
               )}
               <div className="flex items-center gap-3">
-                <Button type="submit" variant="blue" size="sm" disabled={!noteDraft.trim()}>
-                  Save Internal Note
+                <Button type="submit" variant="blue" size="sm" disabled={!noteDraft.trim() || isSaving}>
+                  {isSaving ? 'Saving…' : 'Save Internal Note'}
                 </Button>
                 {noteSaved && (
                   <span
@@ -389,8 +406,8 @@ export function OfficerCaseDetailPage({
                   </select>
                 </div>
 
-                <Button variant="primary" className="w-full" onClick={handleStatusUpdate}>
-                  Update Case Status
+                <Button variant="primary" className="w-full" onClick={handleStatusUpdate} disabled={isSaving}>
+                  {isSaving ? 'Saving…' : 'Update Case Status'}
                 </Button>
               </div>
             )}
@@ -462,16 +479,31 @@ export function OfficerCaseDetailPage({
               </div>
             </div>
 
-            {inspectEvidence.previewUrl ? (
+            {evidencePreview.loading ? (
+              <p className="p-6 text-center text-sm text-[#667085]" role="status">
+                Retrieving authorised evidence…
+              </p>
+            ) : evidencePreview.error ? (
+              <p className="p-6 text-center text-sm text-[#B42318]" role="alert">
+                {evidencePreview.error}
+              </p>
+            ) : inspectEvidence.mimeType.startsWith('image/') && evidencePreview.previewUrl ? (
               <img
-                src={inspectEvidence.previewUrl}
+                src={evidencePreview.previewUrl}
                 alt={`Evidence attachment ${inspectEvidence.name}`}
                 className="w-full max-h-72 object-contain rounded-lg border border-[#E5E9F0] bg-[#F5F7FA]"
               />
+            ) : inspectEvidence.mimeType === 'application/pdf' && evidencePreview.previewUrl ? (
+              <a
+                href={evidencePreview.previewUrl}
+                download={inspectEvidence.name}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E5E9F0] px-4 py-2 text-sm font-medium text-[#174EA6] hover:bg-[#F5F7FA]"
+              >
+                Download authorised PDF
+              </a>
             ) : (
               <div className="p-6 rounded-xl border border-dashed border-[#E5E9F0] text-center text-xs text-[#667085]">
-                Sample attachment placeholder. In production, authorised officers retrieve encrypted
-                objects via short-lived signed URLs after assignment verification.
+                This evidence file is not available for preview.
               </div>
             )}
 

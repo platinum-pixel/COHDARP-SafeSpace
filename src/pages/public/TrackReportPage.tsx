@@ -20,9 +20,8 @@ interface TrackReportPageProps {
   onLookup: (
     reference: string,
     code: string
-  ) => { match: PublicTrackedReport | null; error?: string };
+  ) => Promise<{ match: PublicTrackedReport | null; error?: string }>;
   onNavigate: (path: AppPath) => void;
-  sampleHints: { reference: string; verificationCode: string; status: CaseStatus }[];
 }
 
 const TIMELINE_ORDER: CaseStatus[] = [
@@ -37,44 +36,36 @@ export function TrackReportPage({
   initialCode = '',
   onLookup,
   onNavigate,
-  sampleHints,
 }: TrackReportPageProps) {
   const [referenceInput, setReferenceInput] = useState(initialReference);
   const [codeInput, setCodeInput] = useState(initialCode);
   const [lookupError, setLookupError] = useState('');
   const [trackedReport, setTrackedReport] = useState<PublicTrackedReport | null>(null);
+  const [isLookingUp, setIsLookingUp] = useState(false);
 
   useEffect(() => {
     if (initialReference && initialCode) {
       setReferenceInput(initialReference);
       setCodeInput(initialCode);
-      const res = onLookup(initialReference, initialCode);
-      if (res.match) {
-        setTrackedReport(res.match);
-        setLookupError('');
-      }
+      setIsLookingUp(true);
+      void onLookup(initialReference, initialCode)
+        .then((res) => {
+          setTrackedReport(res.match);
+          setLookupError(res.match ? '' : res.error || 'Unable to verify report details.');
+        })
+        .finally(() => setIsLookingUp(false));
     }
   }, [initialReference, initialCode, onLookup]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = onLookup(referenceInput, codeInput);
-    if (res.match) {
+    setIsLookingUp(true);
+    try {
+      const res = await onLookup(referenceInput, codeInput);
       setTrackedReport(res.match);
-      setLookupError('');
-    } else {
-      setTrackedReport(null);
-      setLookupError(res.error || 'Unable to verify report details.');
-    }
-  };
-
-  const loadSample = (ref: string, code: string) => {
-    setReferenceInput(ref);
-    setCodeInput(code);
-    const res = onLookup(ref, code);
-    if (res.match) {
-      setTrackedReport(res.match);
-      setLookupError('');
+      setLookupError(res.match ? '' : res.error || 'Unable to verify report details.');
+    } finally {
+      setIsLookingUp(false);
     }
   };
 
@@ -147,9 +138,9 @@ export function TrackReportPage({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={isLookingUp}>
               <Search className="w-4 h-4" aria-hidden="true" />
-              <span>Track Report</span>
+              <span>{isLookingUp ? 'Verifying…' : 'Track Report'}</span>
             </Button>
             <span className="inline-flex items-center gap-1.5 text-xs text-[#667085]">
               <Lock className="w-3.5 h-3.5 text-[#174EA6]" aria-hidden="true" />
@@ -158,27 +149,6 @@ export function TrackReportPage({
           </div>
         </form>
 
-        {/* Sample Records for Demonstration */}
-        <div className="mt-6 pt-5 border-t border-[#E5E9F0]">
-          <p className="text-xs font-semibold text-[#172033]">
-            Fictional Sample Records (Prototype Demonstration)
-          </p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {sampleHints.map((sample) => (
-              <button
-                key={sample.reference}
-                type="button"
-                onClick={() => loadSample(sample.reference, sample.verificationCode)}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#E5E9F0] bg-[#F5F7FA] hover:border-[#174EA6]/50 text-xs text-[#172033] transition-colors cursor-pointer"
-              >
-                <span className="font-mono font-semibold text-[#174EA6] tabular-nums">
-                  {sample.reference}
-                </span>
-                <span className="text-[#667085]">· {sample.status}</span>
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
 
       {/* Sanitised Public Tracking Result */}
@@ -193,7 +163,7 @@ export function TrackReportPage({
                 <span>
                   {trackedReport.isSampleRecord
                     ? 'Fictional Sample Record'
-                    : 'Prototype Session Record'}
+                    : 'Verified Report Record'}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>Submitted {formatDateOnly(trackedReport.submittedAt)}</span>

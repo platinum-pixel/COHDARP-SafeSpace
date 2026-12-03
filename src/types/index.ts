@@ -103,6 +103,7 @@ export interface CaseReport {
   assignedOfficerId?: string;
   assignedAt?: string;
   evidence: EvidenceFile[];
+  evidenceUploadWarnings?: string[];
   reporterPreferredContact?: string;
   reporterContactDetail?: string;
   involvedHandle?: string;

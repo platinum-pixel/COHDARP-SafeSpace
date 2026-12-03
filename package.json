@@ -9,6 +9,9 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace frontend",
+    "dev:app": "vite",
+    "build:app": "tsc --noEmit && vite build",
+    "preview:app": "vite preview",
     "dev:backend": "npm run dev --workspace backend",
     "dev:all": "concurrently -k -n frontend,backend \"npm run dev --workspace frontend\" \"npm run dev --workspace backend\"",
     "build": "npm run build --workspace frontend",
@@ -21,7 +24,12 @@
     "test:backend": "npm run test --workspace backend"
   },
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "@esbuild/win32-x64": "^0.28.2",
+    "@rollup/rollup-win32-x64-msvc": "^4.69.3",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^9.2.1",
+    "vite": "^7.0.0"
   },
   "allowScripts": {
     "argon2@0.44.0": true,
@@ -30,5 +38,8 @@
   },
   "overrides": {
     "effect": "3.22.1"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.29"
   }
 }

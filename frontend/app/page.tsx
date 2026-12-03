@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 
-const SafeSpaceApp = dynamic(() => import('../src/App'), {
+const SafeSpaceApp = dynamic(() => import('../../src/App'), {
   ssr: false,
   loading: () => <main className="min-h-screen bg-[#F7F8FA]" aria-label="Loading SafeSpace" />,
 });

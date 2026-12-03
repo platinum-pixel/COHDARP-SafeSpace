@@ -26,7 +26,7 @@ import type {
 } from '../../types';
 
 interface ReportIncidentPageProps {
-  onSubmitReport: (formData: ReportFormData) => Promise<CaseReport>;
+  onSubmitReport: (formData: ReportFormData, evidenceFiles: File[]) => Promise<CaseReport>;
   onNavigate: (path: AppPath) => void;
   onTrackSubmitted: (reference: string, verificationCode: string) => void;
 }
@@ -69,6 +69,8 @@ export function ReportIncidentPage({
   const [uploadProgressMap, setUploadProgressMap] = useState<Record<string, number>>({});
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submissionError, setSubmissionError] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<Array<{ id: string; file: File }>>([]);
   const [submittedCase, setSubmittedCase] = useState<CaseReport | null>(null);
   const [copiedReferenceNumber, setCopiedReferenceNumber] = useState<boolean>(false);
   const [copiedRef, setCopiedRef] = useState<boolean>(false);
@@ -147,6 +149,7 @@ export function ReportIncidentPage({
     }
 
     const acceptedFiles: EvidenceFile[] = [];
+    const acceptedUploads: Array<{ id: string; file: File }> = [];
 
     for (const file of Array.from(fileList)) {
       const extValid = /\.(png|jpe?g|pdf)$/i.test(file.name);
@@ -180,11 +183,13 @@ export function ReportIncidentPage({
         sha256Preview,
         previewUrl,
       });
+      acceptedUploads.push({ id, file });
 
       simulateProgress(id);
     }
 
     if (acceptedFiles.length > 0) {
+      setSelectedFiles((previous) => [...previous, ...acceptedUploads]);
       setFormData((prev) => ({
         ...prev,
         evidence: [...prev.evidence, ...acceptedFiles],
@@ -192,30 +197,8 @@ export function ReportIncidentPage({
     }
   };
 
-  const addSampleEvidencePlaceholder = () => {
-    if (formData.evidence.length >= MAX_FILES) {
-      setUploadError(`Maximum of ${MAX_FILES} attachments reached.`);
-      return;
-    }
-    const id = `ev-demo-${Date.now()}`;
-    const sampleFile: EvidenceFile = {
-      id,
-      name: `sample_screenshot_capture_${formData.evidence.length + 1}.png`,
-      sizeBytes: 742800,
-      mimeType: 'image/png',
-      uploadedAt: new Date().toISOString(),
-      sha256Preview: 'a4c91e07b2d4...99f1c320',
-      isMockPlaceholder: true,
-    };
-    setUploadError('');
-    setFormData((prev) => ({
-      ...prev,
-      evidence: [...prev.evidence, sampleFile],
-    }));
-    simulateProgress(id);
-  };
-
   const removeEvidence = (id: string) => {
+    setSelectedFiles((previous) => previous.filter((item) => item.id !== id));
     setFormData((prev) => ({
       ...prev,
       evidence: prev.evidence.filter((item) => {
@@ -229,11 +212,19 @@ export function ReportIncidentPage({
 
   const handleConfirmSubmit = async () => {
     setIsSubmitting(true);
+    setSubmissionError('');
     try {
-      const created = await onSubmitReport(formData);
+      const created = await onSubmitReport(
+        formData,
+        selectedFiles.map((item) => item.file)
+      );
       setSubmittedCase(created);
       setStep(5);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      setSubmissionError(
+        error instanceof Error ? error.message : 'Unable to submit the report. Please try again.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -314,6 +305,11 @@ export function ReportIncidentPage({
 
       {/* Main Card Surface */}
       <div className="bg-white rounded-2xl border border-[#E5E9F0] p-6 sm:p-8 shadow-[0_1px_3px_rgba(11,31,69,0.04)]">
+        {submissionError && (
+          <div role="alert" className="mb-5 text-sm text-[#D64545]">
+            {submissionError}
+          </div>
+        )}
         {/* STEP 1 */}
         {step === 1 && (
           <div key="step-1" className="space-y-6 animate-section-enter">
@@ -483,8 +479,8 @@ export function ReportIncidentPage({
                 2. Evidence Submission
               </h2>
               <p className="text-xs text-[#667085] mt-1">
-                Attach screenshots, message captures, or PDF documents if available. Files remain
-                within your session prototype and are never published to public URLs.
+                Attach screenshots, message captures, or PDF documents if available. Uploaded files
+                are stored privately and are not exposed through public URLs.
               </p>
             </div>
 
@@ -530,9 +526,6 @@ export function ReportIncidentPage({
               <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                 <Button variant="blue" size="sm" onClick={() => fileInputRef.current?.click()}>
                   Select Files from Device
-                </Button>
-                <Button variant="secondary" size="sm" onClick={addSampleEvidencePlaceholder}>
-                  Attach Sample Placeholder File
                 </Button>
               </div>
             </div>
@@ -791,9 +784,8 @@ export function ReportIncidentPage({
             <div className="flex items-start gap-3 p-4 rounded-xl bg-[#EEF4FD] border border-[#2873C8]/25 text-xs text-[#172033]">
               <Info className="w-4 h-4 text-[#2873C8] mt-0.5 shrink-0" aria-hidden="true" />
               <p className="leading-relaxed">
-                <strong>Frontend Prototype Notice:</strong> No external backend is connected yet.
-                Submitting creates a simulated report record locally in your browser session so you
-                can test Report Tracking, Evidence Management, and the Case Officer Console.
+                Submitting securely stores this report and its attachments. Your reference and
+                verification code are shown once; keep them somewhere private.
               </p>
             </div>
 
@@ -912,18 +904,18 @@ export function ReportIncidentPage({
               </div>
               <div>
                 <h2 className="font-display text-xl font-semibold text-[#172033]">
-                  Prototype Report Recorded
+                  Report Submitted
                 </h2>
                 <p className="text-sm text-[#667085] mt-1 leading-relaxed">
-                  Your sample incident record has been generated locally in this frontend session.
-                  Save both values below to look up this report or view its attached evidence.
+                  Your report has been received. Save both values below to track it or access its
+                  attached evidence later.
                 </p>
               </div>
             </div>
 
             <div className="p-6 rounded-xl bg-[#0B1F45] text-white grid grid-cols-1 sm:grid-cols-2 gap-5 items-center">
               <div>
-                <p className="text-xs text-white/70">Sample Report Reference</p>
+                <p className="text-xs text-white/70">Report Reference</p>
                 <div className="flex items-center justify-between gap-3 mt-1">
                   <p className="font-mono text-2xl font-bold tracking-tight tabular-nums text-[#F5B800]">
                     {submittedCase.reference}
@@ -966,12 +958,24 @@ export function ReportIncidentPage({
               </div>
             </div>
 
+            {submittedCase.evidenceUploadWarnings &&
+              submittedCase.evidenceUploadWarnings.length > 0 && (
+                <div role="alert" className="p-4 rounded-xl bg-[#FFF4E8] border border-[#FF9F45]/40 text-xs text-[#172033]">
+                  Some evidence files could not be uploaded. Your report is saved; keep the
+                  reference and verification code above, then attach those files later.
+                  <ul className="mt-2 list-disc pl-5">
+                    {submittedCase.evidenceUploadWarnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
             <div className="p-5 rounded-xl bg-[#F5F7FA] border border-[#E5E9F0] space-y-2 text-sm">
               <h3 className="font-display font-semibold text-[#172033]">What happens next?</h3>
               <ul className="space-y-1.5 text-xs sm:text-sm text-[#667085] list-disc pl-5">
                 <li>
-                  In a connected backend, a case officer triages the submission and verifies file
-                  integrity digests.
+                  A case officer will triage the submission and verify file integrity digests.
                 </li>
                 <li>
                   Use both your reference number and verification code on Track a Report to check
@@ -1021,7 +1025,7 @@ export function ReportIncidentPage({
               </Button>
             ) : (
               <Button variant="primary" onClick={handleConfirmSubmit} disabled={isSubmitting}>
-                <span>{isSubmitting ? 'Recording Prototype…' : 'Submit Prototype Report'}</span>
+                <span>{isSubmitting ? 'Submitting…' : 'Submit Report'}</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Button>
             )}

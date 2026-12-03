@@ -1,17 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
-import { apiClient } from '../lib/api';
-import {
-  ALLOWED_OFFICER_STATUS_TRANSITIONS,
-  INITIAL_AUDIT_LOGS,
-  INITIAL_SAMPLE_CASES,
-  SAMPLE_OFFICER_ACCOUNTS,
-} from '../lib/mockData';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { authClient } from '../lib/auth';
+import { backendApi } from '../lib/backend-api';
 import type {
   AdminSession,
   AuditLogEntry,
-  CaseNote,
   CaseReport,
   CaseStatus,
+  OfficerAccount,
   OfficerNotification,
   OfficerSession,
   PublicTrackedReport,
@@ -19,683 +14,421 @@ import type {
   UserSessionProfile,
 } from '../types';
 
-const STORAGE_KEY_CASES = 'cohdarp_safespace_proto_cases_v2';
-const STORAGE_KEY_AUDIT = 'cohdarp_safespace_proto_audit_v2';
-const STORAGE_KEY_UNLOCKED = 'cohdarp_safespace_proto_unlocked_v2';
+type AuthResult = { ok: boolean; error?: string; requiresOtp?: boolean };
 
-function loadInitialCases(): CaseReport[] {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY_CASES);
-    if (raw) {
-      const parsed = JSON.parse(raw) as CaseReport[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // Ignore storage read issues
-  }
-  return INITIAL_SAMPLE_CASES;
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
 }
 
-function loadInitialAuditLogs(): AuditLogEntry[] {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY_AUDIT);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AuditLogEntry[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // Ignore storage read issues
-  }
-  return INITIAL_AUDIT_LOGS;
+function isAdminSession(staff: Awaited<ReturnType<typeof backendApi.staffMe>>): AdminSession {
+  return {
+    isAuthenticated: true,
+    officerName: staff.fullName,
+    officerEmail: staff.email,
+    role: 'ADMIN',
+    authenticatedAt: new Date().toISOString(),
+  };
 }
 
-function loadUnlockedIds(): string[] {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY_UNLOCKED);
-    if (raw) {
-      const parsed = JSON.parse(raw) as string[];
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // Ignore
-  }
-  return [];
-}
-
-function resolveOfficerIdFromReviewerLabel(label: string): string | undefined {
-  const matched = SAMPLE_OFFICER_ACCOUNTS.find((acc) => acc.displayLabel === label);
-  return matched?.id;
+function isOfficerSession(staff: Awaited<ReturnType<typeof backendApi.staffMe>>): OfficerSession {
+  return {
+    isAuthenticated: true,
+    officerId: staff.id,
+    fullName: staff.fullName,
+    displayLabel: staff.fullName,
+    email: staff.email,
+    department: staff.department ?? 'Case Operations',
+    role: 'CASE_OFFICER',
+    authenticatedAt: new Date().toISOString(),
+  };
 }
 
 export function useCaseStore() {
-  const [allCases, setAllCases] = useState<CaseReport[]>(loadInitialCases);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(loadInitialAuditLogs);
-  const [unlockedCaseIds, setUnlockedCaseIds] = useState<string[]>(loadUnlockedIds);
-
-  // Authenticated sessions held strictly in React memory (not localStorage/sessionStorage)
-  const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
-  const [officerSession, setOfficerSession] = useState<OfficerSession | null>(null);
-
-  // Notification queue reserved for real backend event stream / in-session admin assignments
-  const [officerNotifications, setOfficerNotifications] = useState<OfficerNotification[]>([]);
-
+  const [userCases, setUserCases] = useState<CaseReport[]>([]);
   const [userProfile, setUserProfile] = useState<UserSessionProfile>({
     displayName: 'Reporter Session',
     sessionType: 'Anonymous / Reference Session',
     preferredLanguage: 'English',
   });
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
+  const [officerSession, setOfficerSession] = useState<OfficerSession | null>(null);
+  const [adminCases, setAdminCases] = useState<CaseReport[]>([]);
+  const [adminAuditLogs, setAdminAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [officerCases, setOfficerCases] = useState<CaseReport[]>([]);
+  const [officerAccounts, setOfficerAccounts] = useState<OfficerAccount[]>([]);
+  const [officerNotifications, setOfficerNotifications] = useState<OfficerNotification[]>([]);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState('');
 
-  const persistCases = useCallback((next: CaseReport[]) => {
-    setAllCases(next);
+  const unlockedCaseIds = useMemo(() => userCases.map((item) => item.id), [userCases]);
+
+  const refreshStaffData = useCallback(async (role: 'ADMIN' | 'CASE_OFFICER') => {
+    setDashboardError('');
     try {
-      sessionStorage.setItem(STORAGE_KEY_CASES, JSON.stringify(next));
-    } catch {
-      // Ignore quota errors
-    }
-  }, []);
-
-  const persistLogs = useCallback((next: AuditLogEntry[]) => {
-    setAuditLogs(next);
-    try {
-      sessionStorage.setItem(STORAGE_KEY_AUDIT, JSON.stringify(next));
-    } catch {
-      // Ignore quota errors
-    }
-  }, []);
-
-  const unlockCaseId = useCallback((caseId: string) => {
-    setUnlockedCaseIds((prev) => {
-      if (prev.includes(caseId)) return prev;
-      const next = [...prev, caseId];
-      try {
-        sessionStorage.setItem(STORAGE_KEY_UNLOCKED, JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-  }, []);
-
-  // Strictly scoped cases for the User Dashboard (only user-submitted or verified records)
-  const userCases = useMemo(() => {
-    return allCases
-      .filter((c) => unlockedCaseIds.includes(c.id))
-      .map((c) => ({
-        ...c,
-        // Never leak internal administrative notes or reviewer identities to ordinary user dashboard
-        notes: c.notes.filter((n) => !n.isInternal),
-        assignedReviewer: 'Case Review Team',
-      }));
-  }, [allCases, unlockedCaseIds]);
-
-  const submitPrototypeReport = useCallback(
-    async (formData: ReportFormData): Promise<CaseReport> => {
-      const created = await apiClient.submitReportPreview(formData);
-      const nextCases = [created, ...allCases];
-      persistCases(nextCases);
-      unlockCaseId(created.id);
-
-      const newLog: AuditLogEntry = {
-        id: `aud-${Date.now()}`,
-        timestamp: created.submittedAt,
-        caseReference: created.reference,
-        actor: 'System Intake',
-        eventType: 'Submission Created',
-        summary: `Prototype report (${created.category}) created with ${created.evidence.length} attachment(s).`,
-      };
-      persistLogs([newLog, ...auditLogs]);
-
-      return created;
-    },
-    [allCases, auditLogs, persistCases, persistLogs, unlockCaseId]
-  );
-
-  // Public tracking lookup: requires BOTH Reference and Verification Code, returns sanitised projection
-  const findPublicTrackedReport = useCallback(
-    (
-      referenceInput: string,
-      codeInput: string
-    ): { match: PublicTrackedReport | null; error?: string } => {
-      const ref = referenceInput.trim().toUpperCase();
-      const code = codeInput.trim().toUpperCase();
-
-      if (!ref || !code) {
-        return {
-          match: null,
-          error: 'Please enter both your report reference number and your verification code.',
-        };
-      }
-
-      const found = allCases.find((c) => c.reference.toUpperCase() === ref);
-      if (!found || found.verificationCode.toUpperCase() !== code) {
-        return {
-          match: null,
-          error:
-            'No matching report was found for that reference number and verification code combination.',
-        };
-      }
-
-      unlockCaseId(found.id);
-
-      const sanitised: PublicTrackedReport = {
-        id: found.id,
-        reference: found.reference,
-        category: found.category,
-        platform: found.platform,
-        submittedAt: found.submittedAt,
-        updatedAt: found.updatedAt,
-        status: found.status,
-        evidenceCount: found.evidence.length,
-        isSampleRecord: found.isSampleRecord,
-        publicTimeline: found.activityHistory.map((act) => ({
-          id: act.id,
-          timestamp: act.timestamp,
-          action: act.action,
-        })),
-      };
-
-      return { match: sanitised };
-    },
-    [allCases, unlockCaseId]
-  );
-
-  // Reporter follow-up note (only permitted for unlocked cases needing info)
-  const addReporterFollowUp = useCallback(
-    (caseId: string, content: string): boolean => {
-      if (!unlockedCaseIds.includes(caseId)) return false;
-      const trimmed = content.trim();
-      if (!trimmed) return false;
-
-      const now = new Date().toISOString();
-      let updatedRef = '';
-
-      const newNote: CaseNote = {
-        id: `note-${Date.now()}`,
-        author: 'Reporter',
-        role: 'Follow-Up Clarification',
-        createdAt: now,
-        content: trimmed,
-        isInternal: false,
-      };
-
-      const nextCases = allCases.map((item) => {
-        if (item.id !== caseId) return item;
-        updatedRef = item.reference;
-        return {
-          ...item,
-          updatedAt: now,
-          notes: [newNote, ...item.notes],
-          activityHistory: [
-            {
-              id: `act-${Date.now()}`,
-              timestamp: now,
-              actor: 'Reporter',
-              action: 'Follow-Up Information Provided',
-              detail: trimmed.length > 90 ? `${trimmed.slice(0, 90)}…` : trimmed,
-            },
-            ...item.activityHistory,
-          ],
-        };
-      });
-
-      persistCases(nextCases);
-
-      if (updatedRef) {
-        persistLogs([
-          {
-            id: `aud-${Date.now()}`,
-            timestamp: now,
-            caseReference: updatedRef,
-            actor: 'Reporter',
-            eventType: 'Note Recorded',
-            summary: 'Reporter submitted requested follow-up clarification.',
-          },
-          ...auditLogs,
+      const reports = await backendApi.staffCases();
+      if (role === 'ADMIN') {
+        const [auditLogs, officers] = await Promise.all([
+          backendApi.auditLog(),
+          backendApi.officers(),
         ]);
+        setAdminCases(reports);
+        setAdminAuditLogs(auditLogs);
+        setOfficerAccounts(officers);
+      } else {
+        const notifications = await backendApi.notifications();
+        setOfficerCases(reports);
+        setOfficerNotifications(notifications);
       }
-      return true;
+    } catch (error) {
+      setDashboardError(errorMessage(error, 'Unable to load the staff dashboard.'));
+      throw error;
+    }
+  }, []);
+
+  const applyStaffSession = useCallback(
+    async (staff: Awaited<ReturnType<typeof backendApi.staffMe>>) => {
+      if (staff.role === 'ADMIN') {
+        setOfficerSession(null);
+        setAdminSession(isAdminSession(staff));
+      } else {
+        setAdminSession(null);
+        setOfficerSession(isOfficerSession(staff));
+      }
+      await refreshStaffData(staff.role);
     },
-    [allCases, auditLogs, unlockedCaseIds, persistCases, persistLogs]
+    [refreshStaffData]
   );
 
-  // =========================================================================
-  // CASE OFFICER AUTHENTICATION & STRICT ASSIGNMENT-SCOPED ACCESSORS
-  // =========================================================================
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const result = await authClient.getSession({ query: {} });
+        if (result.error || !result.data?.session) return;
+        const staff = await backendApi.staffMe();
+        if (active) await applyStaffSession(staff);
+      } catch (error) {
+        if (active) {
+          setDashboardError(errorMessage(error, 'Unable to restore the staff session.'));
+        }
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    })();
 
-  const authenticateOfficer = useCallback(
-    (email: string, passcode: string): { ok: boolean; error?: string } => {
-      const cleanEmail = email.trim().toLowerCase();
-      const matchedAccount = SAMPLE_OFFICER_ACCOUNTS.find(
-        (acc) => acc.email.toLowerCase() === cleanEmail
-      );
+    return () => {
+      active = false;
+    };
+  }, [applyStaffSession]);
 
-      if (!matchedAccount) {
+  const beginSignIn = useCallback(
+    async (email: string, password: string) => {
+      const result = await authClient.signIn.email({ email: email.trim(), password });
+      if (result.error) {
+        return { ok: false, error: result.error.message || 'Unable to sign in.' };
+      }
+
+      if (!result.data || !('twoFactorRedirect' in result.data) || !result.data.twoFactorRedirect) {
+        await authClient.signOut({});
         return {
           ok: false,
-          error:
-            'No authorised CASE_OFFICER account matches that email address. Select or enter a registered officer email.',
+          error: 'Second-factor verification was not required. Sign-in was blocked.',
         };
       }
-      if (passcode.trim().length < 4) {
-        return { ok: false, error: 'Please enter a valid access passcode (minimum 4 characters).' };
-      }
 
-      // Enforce exclusive role separation: signing in as CASE_OFFICER clears any active adminSession
-      setAdminSession(null);
-      setOfficerSession({
-        isAuthenticated: true,
-        officerId: matchedAccount.id,
-        fullName: matchedAccount.fullName,
-        displayLabel: matchedAccount.displayLabel,
-        email: matchedAccount.email,
-        department: matchedAccount.department,
-        role: 'CASE_OFFICER',
-        authenticatedAt: new Date().toISOString(),
+      const challenge = await authClient.twoFactor.sendOtp({ trustDevice: false });
+      if (challenge.error) {
+        return {
+          ok: false,
+          error: challenge.error.message || 'Unable to send the sign-in code.',
+        };
+      }
+      return { ok: true, requiresOtp: true };
+    },
+    []
+  );
+
+  const authenticateAdmin = useCallback(
+    (email: string, password: string): Promise<AuthResult> =>
+      beginSignIn(email, password),
+    [beginSignIn]
+  );
+
+  const authenticateOfficer = useCallback(
+    (email: string, password: string): Promise<AuthResult> =>
+      beginSignIn(email, password),
+    [beginSignIn]
+  );
+
+  const registerStaff = useCallback(
+    async (email: string, name: string, password: string): Promise<AuthResult> => {
+      const result = await authClient.signUp.email({
+        email: email.trim(),
+        name: name.trim(),
+        password,
       });
+      if (result.error) {
+        return { ok: false, error: result.error.message || 'Unable to create the account.' };
+      }
       return { ok: true };
     },
     []
   );
 
-  const logoutOfficer = useCallback(() => {
+  const verifyStaffEmail = useCallback(
+    async (email: string, otp: string): Promise<AuthResult> => {
+      const verification = await authClient.emailOtp.verifyEmail({
+        email: email.trim(),
+        otp: otp.trim(),
+      });
+      if (verification.error) {
+        return {
+          ok: false,
+          error: verification.error.message || 'The verification code was not accepted.',
+        };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const verifyStaffSignIn = useCallback(
+    async (otp: string, expectedRole: 'ADMIN' | 'CASE_OFFICER'): Promise<AuthResult> => {
+      const verification = await authClient.twoFactor.verifyOtp({
+        code: otp.trim(),
+        trustDevice: false,
+      });
+      if (verification.error) {
+        return {
+          ok: false,
+          error: verification.error.message || 'The sign-in code was not accepted.',
+        };
+      }
+
+      try {
+        let staff;
+        try {
+          staff = await backendApi.staffMe();
+        } catch (error) {
+          if (expectedRole !== 'ADMIN') throw error;
+          await backendApi.bootstrapAdministrator();
+          staff = await backendApi.staffMe();
+        }
+
+        if (staff.role !== expectedRole) {
+          await authClient.signOut({});
+          return {
+            ok: false,
+            error:
+              expectedRole === 'ADMIN'
+                ? 'This verified account is not an administrator.'
+                : 'This verified account is not an authorised case officer.',
+          };
+        }
+
+        await applyStaffSession(staff);
+        return { ok: true };
+      } catch (error) {
+        await authClient.signOut({});
+        return { ok: false, error: errorMessage(error, 'Unable to verify staff access.') };
+      }
+    },
+    [applyStaffSession]
+  );
+
+  const logout = useCallback(async () => {
+    await authClient.signOut({});
+    setAdminSession(null);
     setOfficerSession(null);
+    setAdminCases([]);
+    setAdminAuditLogs([]);
+    setOfficerCases([]);
+    setOfficerAccounts([]);
+    setOfficerNotifications([]);
+    setDashboardError('');
   }, []);
 
-  // Strictly scoped to cases explicitly assigned to the authenticated Case Officer
-  const officerCases = useMemo(() => {
-    if (!officerSession?.isAuthenticated || officerSession.role !== 'CASE_OFFICER') {
-      return [];
-    }
-    return allCases.filter((c) => {
-      const resolvedId = c.assignedOfficerId ?? resolveOfficerIdFromReviewerLabel(c.assignedReviewer);
-      return resolvedId === officerSession.officerId;
-    });
-  }, [officerSession, allCases]);
+  const submitReport = useCallback(async (formData: ReportFormData, files: File[] = []) => {
+    const result = await backendApi.submitReport(formData, files);
+    setUserCases((current) => [
+      result.report,
+      ...current.filter((item) => item.id !== result.report.id),
+    ]);
+    return { ...result.report, evidenceUploadWarnings: result.evidenceUploadWarnings };
+  }, []);
+
+  const findPublicTrackedReport = useCallback(
+    async (
+      reference: string,
+      verificationCode: string
+    ): Promise<{ match: PublicTrackedReport | null; error?: string }> => {
+      if (!reference.trim() || !verificationCode.trim()) {
+        return {
+          match: null,
+          error: 'Please enter both your report reference number and your verification code.',
+        };
+      }
+      try {
+        const result = await backendApi.trackReport(reference, verificationCode);
+        setUserCases((current) => [
+          result.fullReport,
+          ...current.filter((item) => item.id !== result.fullReport.id),
+        ]);
+        return { match: result.publicReport };
+      } catch (error) {
+        return {
+          match: null,
+          error: errorMessage(error, 'Unable to verify report details.'),
+        };
+      }
+    },
+    []
+  );
+
+  const addReporterFollowUp = useCallback(
+    async (caseId: string, content: string): Promise<boolean> => {
+      const report = userCases.find((item) => item.id === caseId);
+      if (!report?.verificationCode) return false;
+      try {
+        await backendApi.addReporterFollowUp(report.reference, report.verificationCode, content);
+        const refreshed = await backendApi.trackReport(report.reference, report.verificationCode);
+        setUserCases((current) => [
+          refreshed.fullReport,
+          ...current.filter((item) => item.id !== refreshed.fullReport.id),
+        ]);
+        return true;
+      } catch (error) {
+        setDashboardError(errorMessage(error, 'Unable to add the follow-up information.'));
+        return false;
+      }
+    },
+    [userCases]
+  );
+
+  const clearUserSessionCases = useCallback(() => setUserCases([]), []);
+
+  const officerCasesForSession = useMemo(
+    () =>
+      officerSession
+        ? officerCases.filter((item) => item.assignedOfficerId === officerSession.officerId)
+        : [],
+    [officerCases, officerSession]
+  );
 
   const findOfficerCaseById = useCallback(
-    (caseId: string): CaseReport | null => {
-      if (!officerSession?.isAuthenticated || officerSession.role !== 'CASE_OFFICER') {
-        return null;
-      }
-      return officerCases.find((c) => c.id === caseId) ?? null;
-    },
-    [officerSession, officerCases]
+    (caseId: string) => officerCasesForSession.find((item) => item.id === caseId) ?? null,
+    [officerCasesForSession]
   );
 
   const updateOfficerCaseStatus = useCallback(
-    (caseId: string, nextStatus: CaseStatus): { ok: boolean; error?: string } => {
-      if (!officerSession?.isAuthenticated || officerSession.role !== 'CASE_OFFICER') {
-        return { ok: false, error: 'Authorised CASE_OFFICER authentication is required.' };
+    async (caseId: string, nextStatus: CaseStatus): Promise<AuthResult> => {
+      const target = officerCasesForSession.find((item) => item.id === caseId);
+      if (!target) return { ok: false, error: 'Case not found or not assigned to your account.' };
+      try {
+        await backendApi.updateCase(target.reference, { status: nextStatus });
+        await refreshStaffData('CASE_OFFICER');
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: errorMessage(error, 'Unable to update case status.') };
       }
-
-      const target = officerCases.find((c) => c.id === caseId);
-      if (!target) {
-        return { ok: false, error: 'Case not found or not assigned to your officer account.' };
-      }
-
-      const allowedNext = ALLOWED_OFFICER_STATUS_TRANSITIONS[target.status];
-      if (!allowedNext.includes(nextStatus)) {
-        return {
-          ok: false,
-          error: `Status transition from "${target.status}" to "${nextStatus}" is not permitted.`,
-        };
-      }
-
-      const now = new Date().toISOString();
-      const actionLabel =
-        nextStatus === 'Under Review'
-          ? 'Case Review Started'
-          : nextStatus === 'Additional Information Required'
-          ? 'Additional Information Requested'
-          : nextStatus === 'Resolved'
-          ? 'Case Resolved'
-          : 'Status Updated';
-
-      const nextCases = allCases.map((item) => {
-        if (item.id !== caseId) return item;
-        return {
-          ...item,
-          status: nextStatus,
-          updatedAt: now,
-          activityHistory: [
-            {
-              id: `act-${Date.now()}`,
-              timestamp: now,
-              actor: officerSession.fullName,
-              action: actionLabel,
-              detail: `Case officer updated status from "${target.status}" to "${nextStatus}".`,
-            },
-            ...item.activityHistory,
-          ],
-        };
-      });
-
-      persistCases(nextCases);
-      persistLogs([
-        {
-          id: `aud-${Date.now()}`,
-          timestamp: now,
-          caseReference: target.reference,
-          actor: officerSession.fullName,
-          eventType: 'Status Change',
-          summary: `Case officer updated status from "${target.status}" to "${nextStatus}".`,
-        },
-        ...auditLogs,
-      ]);
-
-      return { ok: true };
     },
-    [officerSession, officerCases, allCases, auditLogs, persistCases, persistLogs]
+    [officerCasesForSession, refreshStaffData]
   );
 
   const addOfficerCaseNote = useCallback(
-    (caseId: string, content: string): { ok: boolean; error?: string } => {
-      if (!officerSession?.isAuthenticated || officerSession.role !== 'CASE_OFFICER') {
-        return { ok: false, error: 'Authorised CASE_OFFICER authentication is required.' };
+    async (caseId: string, content: string): Promise<AuthResult> => {
+      const target = officerCasesForSession.find((item) => item.id === caseId);
+      if (!target) return { ok: false, error: 'Case not found or not assigned to your account.' };
+      try {
+        await backendApi.addStaffNote(target.reference, content, true);
+        await refreshStaffData('CASE_OFFICER');
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: errorMessage(error, 'Unable to record the internal note.') };
       }
-
-      const target = officerCases.find((c) => c.id === caseId);
-      if (!target) {
-        return { ok: false, error: 'Case not found or not assigned to your officer account.' };
-      }
-
-      const trimmed = content.trim();
-      if (!trimmed) {
-        return { ok: false, error: 'Note content cannot be empty.' };
-      }
-
-      const now = new Date().toISOString();
-      const newNote: CaseNote = {
-        id: `note-${Date.now()}`,
-        author: officerSession.fullName,
-        role: 'Case Officer',
-        createdAt: now,
-        content: trimmed,
-        isInternal: true,
-      };
-
-      const nextCases = allCases.map((item) => {
-        if (item.id !== caseId) return item;
-        return {
-          ...item,
-          updatedAt: now,
-          notes: [newNote, ...item.notes],
-          activityHistory: [
-            {
-              id: `act-${Date.now()}`,
-              timestamp: now,
-              actor: officerSession.fullName,
-              action: 'Internal Note Added',
-              detail: trimmed.length > 90 ? `${trimmed.slice(0, 90)}…` : trimmed,
-            },
-            ...item.activityHistory,
-          ],
-        };
-      });
-
-      persistCases(nextCases);
-      persistLogs([
-        {
-          id: `aud-${Date.now()}`,
-          timestamp: now,
-          caseReference: target.reference,
-          actor: officerSession.fullName,
-          eventType: 'Note Recorded',
-          summary: 'Case officer recorded an internal review note.',
-        },
-        ...auditLogs,
-      ]);
-
-      return { ok: true };
     },
-    [officerSession, officerCases, allCases, auditLogs, persistCases, persistLogs]
+    [officerCasesForSession, refreshStaffData]
   );
 
-  const markOfficerNotificationRead = useCallback((notificationId: string) => {
-    setOfficerNotifications((prev) =>
-      prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
-    );
-  }, []);
-
-  const markAllOfficerNotificationsRead = useCallback(() => {
-    setOfficerNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  }, []);
-
-  // =========================================================================
-  // ADMIN AUTHENTICATION & ADMIN-ONLY MUTATIONS
-  // =========================================================================
-
-  const authenticateAdmin = useCallback((email: string, passcode: string): { ok: boolean; error?: string } => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      return { ok: false, error: 'Please enter an authorised administrator email address.' };
-    }
-    if (passcode.trim().length < 4) {
-      return { ok: false, error: 'Please enter the demonstration administrator access code.' };
-    }
-
-    // Enforce exclusive role separation
-    setOfficerSession(null);
-    setAdminSession({
-      isAuthenticated: true,
-      officerName: 'N. Okafor',
-      officerEmail: cleanEmail,
-      role: 'ADMIN',
-      authenticatedAt: new Date().toISOString(),
-    });
-    return { ok: true };
-  }, []);
-
-  const logoutAdmin = useCallback(() => {
-    setAdminSession(null);
-  }, []);
-
-  // Admin-only mutations (enforced against adminSession)
   const updateCaseStatus = useCallback(
-    (caseId: string, newStatus: CaseStatus, reviewer?: string) => {
-      if (!adminSession?.isAuthenticated || adminSession.role !== 'ADMIN') return;
-
-      const now = new Date().toISOString();
-      let updatedRef = '';
-      let newlyAssignedOfficerId: string | undefined;
-
-      const nextCases = allCases.map((item) => {
-        if (item.id !== caseId) return item;
-        updatedRef = item.reference;
-        const nextReviewer = reviewer ?? item.assignedReviewer;
-        const nextOfficerId =
-          reviewer !== undefined
-            ? resolveOfficerIdFromReviewerLabel(reviewer)
-            : item.assignedOfficerId ?? resolveOfficerIdFromReviewerLabel(item.assignedReviewer);
-
-        if (reviewer && nextOfficerId && nextOfficerId !== item.assignedOfficerId) {
-          newlyAssignedOfficerId = nextOfficerId;
-        }
-
-        return {
-          ...item,
-          status: newStatus,
-          assignedReviewer: nextReviewer,
-          assignedOfficerId: nextOfficerId,
-          assignedAt:
-            reviewer && nextOfficerId && nextOfficerId !== item.assignedOfficerId
-              ? now
-              : item.assignedAt,
-          updatedAt: now,
-          activityHistory: [
-            {
-              id: `act-${Date.now()}`,
-              timestamp: now,
-              actor: adminSession.officerName,
-              action: newlyAssignedOfficerId ? 'Case Assigned' : 'Status Updated',
-              detail: `Case status changed to ${newStatus}${
-                reviewer ? ` · Reviewer: ${reviewer}` : ''
-              }.`,
-            },
-            ...item.activityHistory,
-          ],
-        };
+    async (caseId: string, status: CaseStatus, assignedOfficerId?: string) => {
+      const target = adminCases.find((item) => item.id === caseId);
+      if (!target) throw new Error('Case not found.');
+      await backendApi.updateCase(target.reference, {
+        status,
+        ...(assignedOfficerId !== undefined
+          ? { assignedOfficerId: assignedOfficerId === 'Unassigned' ? null : assignedOfficerId }
+          : {}),
       });
-
-      persistCases(nextCases);
-
-      if (newlyAssignedOfficerId && updatedRef) {
-        setOfficerNotifications((prev) => [
-          {
-            id: `notif-${Date.now()}`,
-            caseId,
-            caseReference: updatedRef,
-            type: 'NEW_ASSIGNMENT',
-            title: `Case ${updatedRef} assigned to you`,
-            message: `Administrator ${adminSession.officerName} assigned case ${updatedRef} for review.`,
-            createdAt: now,
-            read: false,
-          },
-          ...prev,
-        ]);
-      }
-
-      if (updatedRef) {
-        persistLogs([
-          {
-            id: `aud-${Date.now()}`,
-            timestamp: now,
-            caseReference: updatedRef,
-            actor: adminSession.officerName,
-            eventType: newlyAssignedOfficerId ? 'Case Assigned' : 'Status Change',
-            summary: `Updated status to "${newStatus}"${
-              reviewer ? ` and reviewer to ${reviewer}` : ''
-            }.`,
-          },
-          ...auditLogs,
-        ]);
-      }
+      await refreshStaffData('ADMIN');
     },
-    [adminSession, allCases, auditLogs, persistCases, persistLogs]
+    [adminCases, refreshStaffData]
   );
 
   const addAdminCaseNote = useCallback(
-    (caseId: string, content: string, isInternal = true) => {
-      if (!adminSession?.isAuthenticated || adminSession.role !== 'ADMIN') return;
-
-      const trimmed = content.trim();
-      if (!trimmed) return;
-      const now = new Date().toISOString();
-      let updatedRef = '';
-
-      const newNote: CaseNote = {
-        id: `note-${Date.now()}`,
-        author: adminSession.officerName,
-        role: 'Admin Reviewer',
-        createdAt: now,
-        content: trimmed,
-        isInternal,
-      };
-
-      const nextCases = allCases.map((item) => {
-        if (item.id !== caseId) return item;
-        updatedRef = item.reference;
-        return {
-          ...item,
-          updatedAt: now,
-          notes: [newNote, ...item.notes],
-          activityHistory: [
-            {
-              id: `act-${Date.now()}`,
-              timestamp: now,
-              actor: adminSession.officerName,
-              action: isInternal ? 'Internal Note Added' : 'Public Guidance Note Added',
-              detail: trimmed.length > 90 ? `${trimmed.slice(0, 90)}…` : trimmed,
-            },
-            ...item.activityHistory,
-          ],
-        };
-      });
-
-      persistCases(nextCases);
-
-      if (updatedRef) {
-        persistLogs([
-          {
-            id: `aud-${Date.now()}`,
-            timestamp: now,
-            caseReference: updatedRef,
-            actor: adminSession.officerName,
-            eventType: 'Note Recorded',
-            summary: isInternal
-              ? 'Recorded internal administrative review note.'
-              : 'Recorded public case update note.',
-          },
-          ...auditLogs,
-        ]);
-      }
+    async (caseId: string, content: string, isInternal = true) => {
+      const target = adminCases.find((item) => item.id === caseId);
+      if (!target) throw new Error('Case not found.');
+      await backendApi.addStaffNote(target.reference, content, isInternal);
+      await refreshStaffData('ADMIN');
     },
-    [adminSession, allCases, auditLogs, persistCases, persistLogs]
+    [adminCases, refreshStaffData]
   );
 
-  const clearUserSessionCases = useCallback(() => {
-    setUnlockedCaseIds([]);
-    try {
-      sessionStorage.removeItem(STORAGE_KEY_UNLOCKED);
-    } catch {
-      // Ignore
-    }
-  }, []);
+  const createOfficer = useCallback(
+    async (input: { email: string; fullName: string; department?: string }) => {
+      await backendApi.createOfficer(input);
+      await refreshStaffData('ADMIN');
+    },
+    [refreshStaffData]
+  );
 
-  const resetDemoData = useCallback(() => {
-    if (!adminSession?.isAuthenticated || adminSession.role !== 'ADMIN') return;
-    persistCases(INITIAL_SAMPLE_CASES);
-    persistLogs(INITIAL_AUDIT_LOGS);
-    setOfficerNotifications([]);
-  }, [adminSession, persistCases, persistLogs]);
+  const markOfficerNotificationRead = useCallback(
+    async (notificationId: string) => {
+      await backendApi.markNotificationRead(notificationId);
+      await refreshStaffData('CASE_OFFICER');
+    },
+    [refreshStaffData]
+  );
 
-  // Admin-only data accessors: return empty arrays unless authenticated as ADMIN
-  const adminCases = useMemo(() => {
-    if (!adminSession?.isAuthenticated || adminSession.role !== 'ADMIN') return [];
-    return allCases;
-  }, [adminSession, allCases]);
-
-  const adminAuditLogs = useMemo(() => {
-    if (!adminSession?.isAuthenticated || adminSession.role !== 'ADMIN') return [];
-    return auditLogs;
-  }, [adminSession, auditLogs]);
+  const markAllOfficerNotificationsRead = useCallback(async () => {
+    const unread = officerNotifications.filter((item) => !item.read);
+    await Promise.all(unread.map((item) => backendApi.markNotificationRead(item.id)));
+    await refreshStaffData('CASE_OFFICER');
+  }, [officerNotifications, refreshStaffData]);
 
   return {
-    // Public / User scoped
     userCases,
     unlockedCaseIds,
     userProfile,
     setUserProfile,
     clearUserSessionCases,
-    submitPrototypeReport,
+    submitReport,
     findPublicTrackedReport,
     addReporterFollowUp,
-    sampleTrackHints: INITIAL_SAMPLE_CASES.slice(0, 3).map((s) => ({
-      reference: s.reference,
-      verificationCode: s.verificationCode,
-      status: s.status,
-    })),
-
-    // Case Officer scoped (strictly guarded by officerSession + assignedOfficerId)
     officerSession,
     authenticateOfficer,
-    logoutOfficer,
-    officerCases,
+    registerStaff,
+    verifyStaffEmail,
+    verifyStaffSignIn,
+    logoutOfficer: logout,
+    officerCases: officerCasesForSession,
     findOfficerCaseById,
     updateOfficerCaseStatus,
     addOfficerCaseNote,
     officerNotifications,
     markOfficerNotificationRead,
     markAllOfficerNotificationsRead,
-
-    // Admin scoped (strictly guarded by adminSession)
     adminSession,
     authenticateAdmin,
-    logoutAdmin,
+    logoutAdmin: logout,
     adminCases,
     adminAuditLogs,
+    officerAccounts,
     updateCaseStatus,
     addAdminCaseNote,
-    resetDemoData,
+    createOfficer,
+    authLoading,
+    dashboardError,
   };
 }

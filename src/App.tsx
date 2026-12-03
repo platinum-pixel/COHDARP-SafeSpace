@@ -1,3 +1,5 @@
+'use client';
+
 import { useCallback, useEffect, useState } from 'react';
 import { AdminDashboardLayout } from './components/layout/AdminDashboardLayout';
 import { OfficerDashboardLayout } from './components/layout/OfficerDashboardLayout';
@@ -92,12 +94,14 @@ export default function App() {
     userProfile,
     setUserProfile,
     clearUserSessionCases,
-    submitPrototypeReport,
+    submitReport,
     findPublicTrackedReport,
     addReporterFollowUp,
-    sampleTrackHints,
     officerSession,
     authenticateOfficer,
+    registerStaff,
+    verifyStaffEmail,
+    verifyStaffSignIn,
     logoutOfficer,
     officerCases,
     findOfficerCaseById,
@@ -111,9 +115,12 @@ export default function App() {
     logoutAdmin,
     adminCases,
     adminAuditLogs,
+    officerAccounts,
     updateCaseStatus,
     addAdminCaseNote,
-    resetDemoData,
+    createOfficer,
+    authLoading,
+    dashboardError,
   } = useCaseStore();
 
   useEffect(() => {
@@ -143,6 +150,20 @@ export default function App() {
     [navigate]
   );
 
+  if (
+    authLoading &&
+    (currentPath === '/admin' ||
+      currentPath.startsWith('/admin/') ||
+      currentPath === '/officer' ||
+      currentPath.startsWith('/officer/'))
+  ) {
+    return (
+      <main className="min-h-screen flex items-center justify-center bg-[#F5F7FA] text-sm text-[#667085]">
+        Checking staff session…
+      </main>
+    );
+  }
+
   // 1. PUBLIC HOMEPAGE (/) — Full-viewport blue-to-cyan gradient landing page
   if (currentPath === '/') {
     return <HomeLandingPage onNavigate={navigate} />;
@@ -154,12 +175,21 @@ export default function App() {
       return (
         <OfficerAuthGate
           onAuthenticate={(email, passcode) => {
-            const res = authenticateOfficer(email, passcode);
-            if (res.ok && currentPath === '/officer') {
-              navigate('/officer/dashboard');
-            }
-            return res;
+            return authenticateOfficer(email, passcode).then((result) => {
+              if (result.ok && !result.requiresOtp && currentPath === '/officer') {
+                navigate('/officer/dashboard');
+              }
+              return result;
+            });
           }}
+          onRegister={registerStaff}
+          onVerifyEmail={verifyStaffEmail}
+          onVerifySignIn={(otp) =>
+            verifyStaffSignIn(otp, 'CASE_OFFICER').then((result) => {
+              if (result.ok && currentPath === '/officer') navigate('/officer/dashboard');
+              return result;
+            })
+          }
           onNavigatePublic={() => navigate('/')}
         />
       );
@@ -169,12 +199,18 @@ export default function App() {
     const unreadNotificationsCount = officerNotifications.filter((n) => !n.read).length;
 
     return (
+      <div>
+      {dashboardError && (
+        <p role="alert" className="m-4 rounded-lg border border-[#D64545]/35 bg-[#FDF0F0] p-3 text-sm text-[#8F2424]">
+          {dashboardError}
+        </p>
+      )}
       <OfficerDashboardLayout
         currentPath={currentPath}
         onNavigate={navigate}
         officerSession={officerSession}
         onLogout={() => {
-          logoutOfficer();
+          void logoutOfficer();
           setOfficerSearchHint('');
           navigate('/');
         }}
@@ -200,6 +236,7 @@ export default function App() {
           searchHint={officerSearchHint}
         />
       </OfficerDashboardLayout>
+      </div>
     );
   }
 
@@ -208,7 +245,22 @@ export default function App() {
     if (!adminSession?.isAuthenticated || adminSession.role !== 'ADMIN') {
       return (
         <AdminAuthGate
-          onAuthenticate={authenticateAdmin}
+          onAuthenticate={(email, password) =>
+            authenticateAdmin(email, password).then((result) => {
+              if (result.ok && !result.requiresOtp && currentPath === '/admin') {
+                navigate('/admin');
+              }
+              return result;
+            })
+          }
+          onRegister={registerStaff}
+          onVerifyEmail={verifyStaffEmail}
+          onVerifySignIn={(otp) =>
+            verifyStaffSignIn(otp, 'ADMIN').then((result) => {
+              if (result.ok && currentPath === '/admin') navigate('/admin');
+              return result;
+            })
+          }
           onNavigatePublic={() => navigate('/')}
         />
       );
@@ -217,13 +269,19 @@ export default function App() {
     const newCount = adminCases.filter((c) => c.status === 'New Submission').length;
 
     return (
+      <div>
+      {dashboardError && (
+        <p role="alert" className="m-4 rounded-lg border border-[#D64545]/35 bg-[#FDF0F0] p-3 text-sm text-[#8F2424]">
+          {dashboardError}
+        </p>
+      )}
       <AdminDashboardLayout
         currentPath={currentPath}
         statusFilterHint={adminStatusHint}
         onNavigate={navigate}
         adminSession={adminSession}
         onLogout={() => {
-          logoutAdmin();
+          void logoutAdmin();
           navigate('/');
         }}
         newCount={newCount}
@@ -236,9 +294,11 @@ export default function App() {
           adminAuditLogs={adminAuditLogs}
           onUpdateCaseStatus={updateCaseStatus}
           onAddAdminCaseNote={addAdminCaseNote}
-          onResetDemoData={resetDemoData}
+          onCreateOfficer={createOfficer}
+          officers={officerAccounts}
         />
       </AdminDashboardLayout>
+      </div>
     );
   }
 
@@ -296,7 +356,7 @@ export default function App() {
     <PublicLayout currentPath={currentPath} onNavigate={navigate}>
       {currentPath === '/report' && (
         <ReportIncidentPage
-          onSubmitReport={submitPrototypeReport}
+          onSubmitReport={submitReport}
           onNavigate={navigate}
           onTrackSubmitted={handleTrackSubmitted}
         />
@@ -307,7 +367,6 @@ export default function App() {
           initialCode={trackingPrefill.code}
           onLookup={findPublicTrackedReport}
           onNavigate={navigate}
-          sampleHints={sampleTrackHints}
         />
       )}
       {currentPath === '/about' && <AboutPage onNavigate={navigate} />}
