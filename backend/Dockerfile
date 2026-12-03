@@ -1,8 +1,8 @@
 FROM node:24-bookworm-slim AS dependencies
 
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json ./
+RUN npm install
 
 FROM dependencies AS build
 
@@ -13,13 +13,13 @@ RUN npm run build
 
 FROM build AS migrate
 
-CMD ["npm", "run", "db:migrate:deploy", "--workspace", "backend"]
+CMD ["npm", "run", "db:migrate:deploy"]
 
 FROM node:24-bookworm-slim AS production-dependencies
 
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+COPY package.json ./
+RUN npm install --omit=dev
 
 FROM node:24-bookworm-slim AS runner
 
