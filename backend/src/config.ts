@@ -7,12 +7,21 @@ const configSchema = z.object({
   WEB_ORIGIN: z
     .string()
     .default('http://localhost:3000')
-    .transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean))
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter(Boolean),
+    )
     .refine((origins) => origins.every((origin) => z.string().url().safeParse(origin).success), {
       message: 'WEB_ORIGIN must be a comma-separated list of valid origins.',
     }),
   DATABASE_URL: z.string().url().optional(),
-  BETTER_AUTH_BASE_URL: z.string().url().optional(),
+  BETTER_AUTH_BASE_URL: z
+    .string()
+    .url()
+    .transform((value) => value.replace(/\/+$/, ''))
+    .optional(),
   BETTER_AUTH_JWKS_URL: z.string().url().optional(),
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   INITIAL_ADMIN_EMAIL: z.string().email().optional(),
@@ -66,7 +75,11 @@ if (result.data.NODE_ENV === 'production') {
     !result.data.BETTER_AUTH_BASE_URL ||
     !result.data.WEB_ORIGIN.includes(result.data.BETTER_AUTH_BASE_URL)
   ) {
-    throw new Error('BETTER_AUTH_BASE_URL must match one of the configured WEB_ORIGIN values.');
+    throw new Error(
+      'BETTER_AUTH_BASE_URL must match one of the configured WEB_ORIGIN values. ' +
+        `Received BETTER_AUTH_BASE_URL="${result.data.BETTER_AUTH_BASE_URL ?? ''}" and ` +
+        `WEB_ORIGIN="${result.data.WEB_ORIGIN.join(', ')}".`,
+    );
   }
 }
 
