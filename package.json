@@ -24,8 +24,6 @@
     "test:backend": "npm run test --workspace backend"
   },
   "devDependencies": {
-    "@esbuild/win32-x64": "^0.28.2",
-    "@rollup/rollup-win32-x64-msvc": "^4.69.3",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^5.0.0",
     "concurrently": "^9.2.1",
