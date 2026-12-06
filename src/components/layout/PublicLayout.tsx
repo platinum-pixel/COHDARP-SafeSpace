@@ -162,7 +162,7 @@ export function PublicLayout({ currentPath, onNavigate, children }: PublicLayout
               Document online abuse, preserve digital evidence, and access practical safety
               guidance.
             </p>
-            <p>support@cohdarp-safespace.example</p>
+            <p><a href="mailto:group1c9EH@gmail.com" className="hover:text-[#174EA6] transition-colors">group1c9EH@gmail.com</a></p>
           </div>
 
           <div className="lg:col-span-2 space-y-2">

@@ -1,4 +1,4 @@
-import {
+﻿import {
   ArrowRight,
   CheckCircle2,
   ExternalLink,
@@ -26,10 +26,30 @@ const TOPICS: Array<'All' | SafetyResourceItem['topic']> = [
 ];
 
 const PLATFORM_GUIDES = [
-  { name: 'Instagram Safety Centre', focus: 'Impersonation, harassment & private imagery' },
-  { name: 'TikTok Safety & Reporting', focus: 'Bullying comment filters & account reports' },
-  { name: 'X (Twitter) Help Centre', focus: 'Abusive behaviour & private information removal' },
-  { name: 'Discord Trust & Safety', focus: 'Message link reporting & server safety tools' },
+  {
+    name: 'Instagram Help Centre',
+    focus: 'Reporting harassment, bullying, impersonation and harmful content',
+    url: 'https://help.instagram.com/2922067214679225',
+    linkLabel: 'Instagram reporting guidance',
+  },
+  {
+    name: 'TikTok Help Centre',
+    focus: 'Reporting videos and other content that may violate TikTok rules',
+    url: 'https://support.tiktok.com/en/safety-hc/report-a-problem/report-a-video',
+    linkLabel: 'TikTok reporting guidance',
+  },
+  {
+    name: 'X Help Centre',
+    focus: 'Reporting abusive behaviour, posts, profiles and messages',
+    url: 'https://help.x.com/en/safety-and-security/report-abusive-behavior',
+    linkLabel: 'X reporting guidance',
+  },
+  {
+    name: 'Discord Safety Centre',
+    focus: 'Reporting abusive messages and behaviour on Discord',
+    url: 'https://discord.com/safety',
+    linkLabel: 'Discord safety resources',
+  },
 ];
 
 export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
@@ -39,6 +59,7 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
 
   const filteredResources = useMemo(() => {
     const q = query.trim().toLowerCase();
+
     return SAFETY_RESOURCES.filter((item) => {
       const topicMatch = selectedTopic === 'All' || item.topic === selectedTopic;
       const queryMatch =
@@ -46,6 +67,7 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
         item.title.toLowerCase().includes(q) ||
         item.summary.toLowerCase().includes(q) ||
         item.topic.toLowerCase().includes(q);
+
       return topicMatch && queryMatch;
     });
   }, [selectedTopic, query]);
@@ -62,8 +84,8 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
           Safety Resources
         </h1>
         <p className="mt-1.5 text-sm text-[#667085] leading-relaxed max-w-2xl">
-          Calm, practical steps for protecting your accounts, preserving digital evidence safely, and
-          using built-in platform reporting channels.
+          Calm, practical guidance for protecting your accounts, preserving digital evidence safely,
+          and using official platform reporting channels.
         </p>
       </div>
 
@@ -76,14 +98,14 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
               Immediate Safety Comes First
             </h2>
             <p className="text-xs sm:text-sm text-[#172033] mt-1 leading-relaxed">
-              If you or someone you know is in immediate physical danger, please contact your local
-              emergency services straight away. COHDARP SafeSpace is a documentation and support
-              platform, not an emergency responder.
+              If you or someone else is in immediate physical danger, move to a safer place if
+              possible and contact local emergency services. COHDARP SafeSpace is not an
+              emergency-response service. Do not wait for a response from the project.
             </p>
           </div>
         </div>
         <Button variant="navy" size="sm" onClick={() => onNavigate('/contact')}>
-          Support Contacts
+          General Enquiries
         </Button>
       </div>
 
@@ -102,7 +124,7 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search guides, checklists, or topics…"
+            placeholder="Search guides, checklists or topics..."
             className="form-control w-full h-10 pl-10 pr-4 rounded-lg border border-[#E5E9F0] bg-white text-sm text-[#172033]"
           />
         </div>
@@ -110,11 +132,13 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
         <div className="flex flex-wrap gap-2">
           {TOPICS.map((topic) => {
             const active = selectedTopic === topic;
+
             return (
               <button
                 key={topic}
                 type="button"
                 onClick={() => setSelectedTopic(topic)}
+                aria-pressed={active}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#174EA6] text-white border-[#174EA6]'
@@ -163,7 +187,9 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
                 </div>
 
                 <div>
-                  <h2 className="font-display text-lg font-semibold text-[#172033]">{item.title}</h2>
+                  <h2 className="font-display text-lg font-semibold text-[#172033]">
+                    {item.title}
+                  </h2>
                   <p className="mt-1.5 text-sm text-[#667085] leading-relaxed">{item.summary}</p>
                 </div>
 
@@ -191,6 +217,7 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
                       {item.checklist.map((stepText, idx) => {
                         const key = `${item.id}-${idx}`;
                         const isChecked = Boolean(checkedItems[key]);
+
                         return (
                           <label
                             key={key}
@@ -223,7 +250,7 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
         </div>
       )}
 
-      {/* Platform Reporting Directory — Open Hairline-Divided Strip */}
+      {/* Official Platform Reporting Directory */}
       <section className="bg-white rounded-2xl border border-[#E5E9F0] overflow-hidden">
         <div className="p-6 border-b border-[#E5E9F0] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -231,8 +258,8 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
               Social Platform Reporting Pathways
             </h2>
             <p className="text-xs sm:text-sm text-[#667085] mt-1">
-              In addition to documenting an incident here, consider using the built-in safety tools
-              on the platform where content appeared.
+              You can also report harmful content or behaviour through the official safety tools
+              provided by the platform where it occurred.
             </p>
           </div>
           <Button variant="primary" size="sm" onClick={() => onNavigate('/report')}>
@@ -248,13 +275,27 @@ export function SafetyResourcesPage({ onNavigate }: SafetyResourcesPageProps) {
                 <h3 className="font-display text-sm font-semibold text-[#172033]">{pg.name}</h3>
                 <p className="text-xs text-[#667085] mt-1 leading-relaxed">{pg.focus}</p>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#174EA6]">
-                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>In-app safety menu</span>
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
-              </span>
+              <a
+                href={pg.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#174EA6] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#174EA6]"
+                aria-label={`${pg.linkLabel} (opens in a new tab)`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{pg.linkLabel}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+              </a>
             </div>
           ))}
+        </div>
+
+        <div className="px-6 py-3 border-t border-[#E5E9F0] bg-[#F5F7FA]">
+          <p className="text-xs text-[#667085] leading-relaxed">
+            Platform interfaces and reporting options may change. Follow the latest instructions
+            on each platform's official website or app. COHDARP SafeSpace does not control
+            third-party reporting decisions or content-removal outcomes.
+          </p>
         </div>
       </section>
     </div>
