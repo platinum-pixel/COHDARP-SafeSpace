@@ -1,4 +1,4 @@
-import { ArrowRight, Lock, Shield, Users } from 'lucide-react';
+﻿import { ArrowRight, Lock, Shield, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import type { AppPath } from '../../types';
 
@@ -10,49 +10,49 @@ const HOW_IT_WORKS_STEPS = [
   {
     step: '01',
     title: 'Document the incident',
-    detail: 'Record the category, platform, timeframe, and clear description at your own pace.',
+    detail: 'Record the category, platform, timeframe, and a clear description of what happened.',
   },
   {
     step: '02',
     title: 'Submit supporting evidence',
-    detail: 'Attach PNG, JPG, or PDF captures with automatic SHA-256 digest previews.',
+    detail: 'Attach supporting PNG, JPG, or PDF files. The backend calculates a SHA-256 checksum for uploaded evidence.',
   },
   {
     step: '03',
     title: 'Receive a report reference',
-    detail: 'Get a unique reference number and separate verification code for gated tracking.',
+    detail: 'Receive a unique report reference and a separate verification code for secure report tracking.',
   },
   {
     step: '04',
     title: 'Follow reporting updates',
-    detail: 'Track review milestones, read guidance, or provide clarification whenever ready.',
+    detail: 'Check your report status, review relevant guidance, or provide additional information when requested.',
   },
 ];
 
 const CORE_VALUES = [
   {
     name: 'Safety',
-    detail: 'Calm, supportive workflows free from aggressive warnings or overwhelming clutter.',
+    detail: 'Calm, supportive reporting workflows designed to help users document difficult experiences.',
   },
   {
     name: 'Trust',
-    detail: 'Transparent statements about evidence handling, platform scope, and review timelines.',
+    detail: 'Clear information about evidence handling, platform capabilities, and the limits of the service.',
   },
   {
     name: 'Privacy',
-    detail: 'Data minimisation, optional identity fields, and two-part reference verification.',
+    detail: 'Optional reporter identity details, reference-based tracking, and separate verification credentials.',
   },
   {
     name: 'Accessibility',
-    detail: 'High-contrast typography, keyboard navigation, and reduced-motion support.',
+    detail: 'Readable contrast, visible keyboard-focus indicators, and support for reduced-motion preferences.',
   },
   {
     name: 'Simplicity',
-    detail: 'Step-by-step reporting that guides users clearly from incident context to review.',
+    detail: 'A guided reporting process that helps users move from incident details to report submission.',
   },
   {
     name: 'Credibility',
-    detail: 'Structured documentation designed for real-world review and platform escalation.',
+    detail: 'Organised incident records that users can refer to when seeking further help or using platform reporting channels.',
   },
 ];
 
@@ -67,8 +67,8 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         </h1>
         <p className="text-sm sm:text-base text-[#667085] leading-relaxed max-w-2xl">
           COHDARP SafeSpace (Cyberbullying, Online Harassment and Digital Abuse Reporting Platform)
-          bridges the gap between experiencing distressing online behaviour and organising clear,
-          verifiable records for next steps.
+          helps people document distressing online experiences and organise incident records for
+          review and possible next steps.
         </p>
         <div className="pt-2 flex flex-wrap gap-3">
           <Button variant="primary" onClick={() => onNavigate('/report')}>
@@ -81,7 +81,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         </div>
       </header>
 
-      {/* How It Works — Open Editorial Step Strip */}
+      {/* How It Works */}
       <section className="space-y-5">
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="font-display text-lg font-semibold text-[#0B1F45]">How It Works</h2>
@@ -100,7 +100,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         </div>
       </section>
 
-      {/* Core Values — Clean Hairline Grid without Redundant Card Boxes */}
+      {/* Core Values */}
       <section className="space-y-5">
         <h2 className="font-display text-lg font-semibold text-[#0B1F45]">Core Platform Values</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
@@ -113,7 +113,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         </div>
       </section>
 
-      {/* Architecture & Honest Boundaries */}
+      {/* Architecture and Honest Boundaries */}
       <section className="bg-[#0B1F45] text-white rounded-2xl p-7 sm:p-9 grid grid-cols-1 md:grid-cols-2 gap-8 shadow-[0_8px_24px_rgba(11,31,69,0.08)]">
         <div className="space-y-2.5">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#F5B800]">
@@ -124,9 +124,10 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
             Separated storage and controlled review
           </h2>
           <p className="text-sm text-white/80 leading-relaxed">
-            This frontend is structured to connect via REST APIs to a Node.js and Express.js
-            backend, with PostgreSQL storing structured case metadata and a separate private object
-            storage service isolating uploaded evidence files.
+            The frontend communicates with a REST API backed by Node.js and Express. Structured
+            report information is stored in PostgreSQL, while uploaded evidence is handled through
+            separate S3-compatible object storage. Service availability depends on the deployment
+            configuration.
           </p>
         </div>
 
@@ -138,8 +139,8 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
           <h2 className="font-display text-lg font-semibold">Honest boundaries for safety</h2>
           <p className="text-sm text-white/80 leading-relaxed">
             COHDARP SafeSpace does not claim absolute anonymity, guaranteed confidentiality across
-            third-party networks, or direct law-enforcement dispatch. Always contact local emergency
-            services if you face immediate physical risk.
+            third-party networks, or direct law-enforcement dispatch. It is not an emergency-response
+            service. Contact local emergency services if you face immediate physical danger.
           </p>
           <div className="pt-1.5">
             <button
@@ -148,7 +149,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F5B800] hover:underline cursor-pointer"
             >
               <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Authorised Admin Portal →</span>
+              <span>Authorised Admin Portal</span>
             </button>
           </div>
         </div>

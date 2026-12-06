@@ -68,6 +68,8 @@ export function UserCaseDetailPage({
       } else {
         setFollowUpError('Unable to verify this report session. Track it again before submitting.');
       }
+    } catch {
+      setFollowUpError('We could not submit your update. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -212,7 +214,7 @@ export function UserCaseDetailPage({
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-[#172033] truncate">{ev.name}</p>
                     <p className="font-mono text-[11px] text-[#667085] truncate">
-                      {formatBytes(ev.sizeBytes)} · SHA-256: {ev.sha256Preview}
+                      {formatBytes(ev.sizeBytes)} · SHA-256 preview: {ev.sha256Preview}
                     </p>
                   </div>
                 </li>

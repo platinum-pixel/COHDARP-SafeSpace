@@ -48,10 +48,19 @@ export function TrackReportPage({
       setReferenceInput(initialReference);
       setCodeInput(initialCode);
       setIsLookingUp(true);
+      setTrackedReport(null);
+      setLookupError('');
+
       void onLookup(initialReference, initialCode)
         .then((res) => {
           setTrackedReport(res.match);
           setLookupError(res.match ? '' : res.error || 'Unable to verify report details.');
+        })
+        .catch((error: unknown) => {
+          setTrackedReport(null);
+          setLookupError(
+            error instanceof Error ? error.message : 'Unable to verify report details.'
+          );
         })
         .finally(() => setIsLookingUp(false));
     }
@@ -60,10 +69,18 @@ export function TrackReportPage({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLookingUp(true);
+    setTrackedReport(null);
+    setLookupError('');
+
     try {
       const res = await onLookup(referenceInput, codeInput);
       setTrackedReport(res.match);
       setLookupError(res.match ? '' : res.error || 'Unable to verify report details.');
+    } catch (error) {
+      setTrackedReport(null);
+      setLookupError(
+        error instanceof Error ? error.message : 'Unable to verify report details.'
+      );
     } finally {
       setIsLookingUp(false);
     }
@@ -144,7 +161,7 @@ export function TrackReportPage({
             </Button>
             <span className="inline-flex items-center gap-1.5 text-xs text-[#667085]">
               <Lock className="w-3.5 h-3.5 text-[#174EA6]" aria-hidden="true" />
-              <span>Two-factor verification enforced</span>
+              <span>Reference and verification code required</span>
             </span>
           </div>
         </form>

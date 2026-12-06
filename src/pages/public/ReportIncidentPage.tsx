@@ -144,7 +144,7 @@ export function ReportIncidentPage({
 
     const existingCount = formData.evidence.length;
     if (existingCount + fileList.length > MAX_FILES) {
-      setUploadError(`You can attach up to ${MAX_FILES} files per submission in this prototype.`);
+      setUploadError(`You can attach up to ${MAX_FILES} files per submission.`);
       return;
     }
 
@@ -736,7 +736,7 @@ export function ReportIncidentPage({
                 label="Contact email address"
                 required
                 error={errors.contactEmail}
-                helperText="Note: No real emails are sent in this frontend prototype."
+                helperText="Your email address will be recorded as your preferred contact method. You can check report updates using your reference number and verification code."
               >
                 <input
                   id="contact-email"

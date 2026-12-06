@@ -191,7 +191,7 @@ export function HomeLandingPage({ onNavigate }: HomeLandingPageProps) {
               <div className="pt-1 text-xs text-[#667085]">
                 <div className="inline-flex items-center gap-2">
                   <Mail className="w-3.5 h-3.5 text-[#174EA6] shrink-0" aria-hidden="true" />
-                  <span>support@cohdarp-safespace.example</span>
+                  <a href="mailto:group1c9EH@gmail.com" className="hover:text-[#174EA6] transition-colors">group1c9EH@gmail.com</a>
                 </div>
               </div>
             </div>

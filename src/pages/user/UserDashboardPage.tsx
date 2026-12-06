@@ -134,11 +134,9 @@ export function UserDashboardPage({
         )}
       </section>
 
-      {/* 3. Relevant Safety Resources — Calm Open Reading Strip */}
       <section className="space-y-4">
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="font-display text-lg font-semibold text-[#172033]">
-            Relevant Safety Resources
           </h2>
           <button
             type="button"
@@ -174,8 +172,7 @@ export function UserDashboardPage({
       <div className="pt-4 border-t border-[#E5E9F0] flex items-center gap-2.5 text-xs text-[#667085]">
         <ShieldCheck className="w-4 h-4 text-[#16865B] shrink-0" aria-hidden="true" />
         <span>
-          Anonymous reporting remains fully supported—you never need a permanent account to submit
-          or track a report.
+          You can submit a report and check its status using your report reference and verification code. A permanent reporter account is not required.
         </span>
       </div>
     </div>
