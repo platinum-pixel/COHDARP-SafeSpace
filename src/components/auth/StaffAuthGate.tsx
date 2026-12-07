@@ -218,6 +218,17 @@ export function StaffAuthGate({
               </FormField>
             )}
 
+            {mode === 'sign-in' && (
+              <button
+                type="button"
+                onClick={handleResendVerificationEmail}
+                disabled={busy || !email.trim()}
+                className="text-xs font-medium text-[#174EA6] hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {busy ? 'Please wait…' : 'Resend verification code'}
+              </button>
+            )}
+
             {mode === 'verify-email' && (
               <div className="space-y-2">
                 <p className="text-xs text-[#667085]">
