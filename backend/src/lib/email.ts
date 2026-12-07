@@ -19,15 +19,20 @@ export async function sendAuthenticationCode(
       throw new Error('Email delivery is not configured. Set SMTP_FROM on the API.');
     }
 
-    if (config.smtpHost?.trim().toLowerCase() === 'smtp.resend.com') {
-      if (!config.smtpPassword) {
-        throw new Error('SMTP_PASSWORD must contain the Resend API key.');
+    const usesResendApi =
+      Boolean(config.resendApiKey) ||
+      config.smtpHost?.trim().toLowerCase() === 'smtp.resend.com';
+
+    if (usesResendApi) {
+      const resendApiKey = config.resendApiKey ?? config.smtpPassword;
+      if (!resendApiKey) {
+        throw new Error('Set RESEND_API_KEY to deliver email through Resend HTTPS.');
       }
 
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${config.smtpPassword}`,
+          Authorization: `Bearer ${resendApiKey}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({

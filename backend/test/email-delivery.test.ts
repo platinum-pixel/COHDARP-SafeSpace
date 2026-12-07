@@ -4,6 +4,7 @@ import { it } from 'node:test';
 it('sends Resend verification codes through HTTPS using the configured API key', async () => {
   const envKeys = [
     'NODE_ENV',
+    'RESEND_API_KEY',
     'SMTP_HOST',
     'SMTP_PORT',
     'SMTP_SECURE',
@@ -17,11 +18,11 @@ it('sends Resend verification codes through HTTPS using the configured API key',
   let requestInit: RequestInit | undefined;
 
   process.env.NODE_ENV = 'test';
-  process.env.SMTP_HOST = 'smtp.resend.com';
-  process.env.SMTP_PORT = '587';
-  process.env.SMTP_SECURE = 'false';
-  process.env.SMTP_USER = 'resend';
-  process.env.SMTP_PASSWORD = 're_test_api_key';
+  process.env.RESEND_API_KEY = 're_test_api_key';
+  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_PORT;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASSWORD;
   process.env.SMTP_FROM = 'SafeSpace <noreply@example.test>';
 
   globalThis.fetch = async (input, init) => {
@@ -40,6 +41,7 @@ it('sends Resend verification codes through HTTPS using the configured API key',
     assert.equal(requestUrl, 'https://api.resend.com/emails');
     assert.equal(requestInit?.method, 'POST');
     assert.equal(new Headers(requestInit?.headers).get('authorization'), 'Bearer re_test_api_key');
+    assert.ok(requestInit?.signal instanceof AbortSignal);
     assert.deepEqual(JSON.parse(String(requestInit?.body)), {
       from: 'SafeSpace <noreply@example.test>',
       to: ['recipient@example.test'],
