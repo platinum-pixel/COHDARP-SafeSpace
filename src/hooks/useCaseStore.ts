@@ -150,7 +150,7 @@ export function useCaseStore() {
   }, [applyStaffSession]);
 
   const signInWithPassword = useCallback(async (email: string, password: string) => {
-    const result = await authClient.signIn.email({ email: email.trim(), password });
+    const result = await authClient.signIn.email({ email: email.trim().toLowerCase(), password });
     if (result.error) {
       return { ok: false, error: result.error.message || 'Unable to sign in.' };
     }
@@ -270,7 +270,7 @@ export function useCaseStore() {
           ? undefined
           : { headers: { 'x-safespace-staff-invitation': invitationToken.trim() } };
       const result = await authClient.signUp.email(
-        { email: email.trim(), name: name.trim(), password },
+        { email: email.trim().toLowerCase(), name: name.trim(), password },
         requestOptions
       );
       if (result.error) {

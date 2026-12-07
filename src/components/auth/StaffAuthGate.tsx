@@ -47,6 +47,14 @@ export function StaffAuthGate({
     event.preventDefault();
     setError('');
     setMessage('');
+    if (mode === 'sign-up' && password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (mode === 'sign-up' && role === 'ADMIN' && invitationToken.trim().length < 32) {
+      setError('Enter the complete initial administrator setup token.');
+      return;
+    }
     setBusy(true);
     try {
       const result =
@@ -155,7 +163,12 @@ export function StaffAuthGate({
               />
             </FormField>
 
-            <FormField id={`${role}-password`} label="Password" required>
+            <FormField
+              id={`${role}-password`}
+              label="Password"
+              required
+              helperText={mode === 'sign-up' ? 'Use at least 8 characters.' : undefined}
+            >
               <input
                 id={`${role}-password`}
                 type="password"
@@ -184,6 +197,8 @@ export function StaffAuthGate({
                   value={invitationToken}
                   onChange={(event) => setInvitationToken(event.target.value)}
                   autoComplete="one-time-code"
+                  minLength={role === 'ADMIN' ? 32 : undefined}
+                  maxLength={256}
                   required={mode === 'sign-up'}
                   className="form-control w-full h-10 px-3.5 rounded-lg border border-[#E5E9F0] bg-white text-sm text-[#172033]"
                 />
