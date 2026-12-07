@@ -101,15 +101,10 @@ export default function App() {
     userSession,
     authenticateUser,
     registerUser,
-    verifyUserEmail,
-    resendVerificationEmail,
-    verifyUserSignIn,
     logoutUser,
     officerSession,
     authenticateOfficer,
     registerStaff,
-    verifyStaffEmail,
-    verifyStaffSignIn,
     logoutOfficer,
     officerCases,
     findOfficerCaseById,
@@ -124,6 +119,7 @@ export default function App() {
     adminCases,
     adminAuditLogs,
     officerAccounts,
+    rotateOfficerInvitation,
     updateCaseStatus,
     addAdminCaseNote,
     createOfficer,
@@ -182,22 +178,16 @@ export default function App() {
     if (!officerSession?.isAuthenticated || officerSession.role !== 'CASE_OFFICER') {
       return (
         <OfficerAuthGate
-          onAuthenticate={(email, passcode) => {
-            return authenticateOfficer(email, passcode).then((result) => {
-              if (result.ok && !result.requiresOtp && currentPath === '/officer') {
+          onAuthenticate={(email, password, token) => {
+            return authenticateOfficer(email, password, token).then((result) => {
+              if (result.ok && currentPath === '/officer') {
                 navigate('/officer/dashboard');
               }
               return result;
             });
           }}
-          onRegister={registerStaff}
-          onVerifyEmail={verifyStaffEmail}
-          onResendVerificationEmail={resendVerificationEmail}
-          onVerifySignIn={(otp) =>
-            verifyStaffSignIn(otp, 'CASE_OFFICER').then((result) => {
-              if (result.ok && currentPath === '/officer') navigate('/officer/dashboard');
-              return result;
-            })
+          onRegister={(email, name, password, token) =>
+            registerStaff(email, name, password, token ?? '', 'CASE_OFFICER')
           }
           onNavigatePublic={() => navigate('/')}
         />
@@ -254,22 +244,16 @@ export default function App() {
     if (!adminSession?.isAuthenticated || adminSession.role !== 'ADMIN') {
       return (
         <AdminAuthGate
-          onAuthenticate={(email, password) =>
-            authenticateAdmin(email, password).then((result) => {
-              if (result.ok && !result.requiresOtp && currentPath === '/admin') {
+          onAuthenticate={(email, password, token) =>
+            authenticateAdmin(email, password, token).then((result) => {
+              if (result.ok && currentPath === '/admin') {
                 navigate('/admin');
               }
               return result;
             })
           }
-          onRegister={registerStaff}
-          onVerifyEmail={verifyStaffEmail}
-          onResendVerificationEmail={resendVerificationEmail}
-          onVerifySignIn={(otp) =>
-            verifyStaffSignIn(otp, 'ADMIN').then((result) => {
-              if (result.ok && currentPath === '/admin') navigate('/admin');
-              return result;
-            })
+          onRegister={(email, name, password, token) =>
+            registerStaff(email, name, password, token ?? '', 'ADMIN')
           }
           onNavigatePublic={() => navigate('/')}
         />
@@ -305,6 +289,7 @@ export default function App() {
           onUpdateCaseStatus={updateCaseStatus}
           onAddAdminCaseNote={addAdminCaseNote}
           onCreateOfficer={createOfficer}
+          onRotateOfficerInvitation={rotateOfficerInvitation}
           officers={officerAccounts}
         />
       </AdminDashboardLayout>
@@ -327,16 +312,6 @@ export default function App() {
         <UserAuthGate
           onAuthenticate={authenticateUser}
           onRegister={registerUser}
-          onVerifyEmail={verifyUserEmail}
-          onResendVerificationEmail={resendVerificationEmail}
-          onVerifySignIn={(otp) =>
-            verifyUserSignIn(otp).then((result) => {
-              if (result.ok && currentPath === '/dashboard') {
-                navigate('/dashboard');
-              }
-              return result;
-            })
-          }
           onNavigatePublic={() => navigate('/')}
         />
       );

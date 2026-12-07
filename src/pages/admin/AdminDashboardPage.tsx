@@ -39,7 +39,10 @@ interface AdminDashboardPageProps {
   adminAuditLogs: AuditLogEntry[];
   onUpdateCaseStatus: (caseId: string, status: CaseStatus, officerId?: string) => Promise<void>;
   onAddAdminCaseNote: (caseId: string, content: string, isInternal?: boolean) => Promise<void>;
-  onCreateOfficer: (input: { email: string; fullName: string; department?: string }) => Promise<void>;
+  onCreateOfficer: (
+    input: { email: string; fullName: string; department?: string }
+  ) => Promise<{ invitationToken: string }>;
+  onRotateOfficerInvitation: (officerId: string) => Promise<{ invitationToken: string }>;
   officers: OfficerAccount[];
 }
 
@@ -61,6 +64,7 @@ export function AdminDashboardPage({
   onUpdateCaseStatus,
   onAddAdminCaseNote,
   onCreateOfficer,
+  onRotateOfficerInvitation,
   officers,
 }: AdminDashboardPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -93,6 +97,11 @@ export function AdminDashboardPage({
   const [officerProvisionError, setOfficerProvisionError] = useState('');
   const [officerProvisionSuccess, setOfficerProvisionSuccess] = useState('');
   const [isProvisioningOfficer, setIsProvisioningOfficer] = useState(false);
+  const [officerInvitation, setOfficerInvitation] = useState<{
+    email: string;
+    token: string;
+  } | null>(null);
+  const [rotatingInvitationId, setRotatingInvitationId] = useState<string | null>(null);
 
   const [inspectEvidence, setInspectEvidence] = useState<{
     file: EvidenceFile;
@@ -110,16 +119,15 @@ export function AdminDashboardPage({
     setOfficerProvisionSuccess('');
     setIsProvisioningOfficer(true);
     try {
-      await onCreateOfficer({
+      const result = await onCreateOfficer({
         email: newOfficerEmail.trim(),
         fullName: newOfficerName.trim(),
         ...(newOfficerDepartment.trim()
           ? { department: newOfficerDepartment.trim() }
           : {}),
       });
-      setOfficerProvisionSuccess(
-        'Officer access is provisioned. The officer must sign up with this verified email to activate their account.'
-      );
+      setOfficerInvitation({ email: newOfficerEmail.trim(), token: result.invitationToken });
+      setOfficerProvisionSuccess('Share this one-time invitation with the officer securely.');
       setNewOfficerName('');
       setNewOfficerEmail('');
       setNewOfficerDepartment('');
@@ -129,6 +137,23 @@ export function AdminDashboardPage({
       );
     } finally {
       setIsProvisioningOfficer(false);
+    }
+  }
+
+  async function handleRotateOfficerInvitation(officerId: string, email: string) {
+    setOfficerProvisionError('');
+    setOfficerProvisionSuccess('');
+    setRotatingInvitationId(officerId);
+    try {
+      const result = await onRotateOfficerInvitation(officerId);
+      setOfficerInvitation({ email, token: result.invitationToken });
+      setOfficerProvisionSuccess('A new one-time invitation was created. The previous code is invalid.');
+    } catch (error) {
+      setOfficerProvisionError(
+        error instanceof Error ? error.message : 'Unable to create a new staff invitation.'
+      );
+    } finally {
+      setRotatingInvitationId(null);
     }
   }
 
@@ -1375,8 +1400,8 @@ export function AdminDashboardPage({
                 Provision a Case Officer
               </h2>
               <p className="text-sm text-[#667085] mt-1">
-                The officer must sign up with the provisioned email and verify it before staff
-                access is activated.
+                Provide a one-time invitation code to the officer out of band. It expires after
+                seven days and is required to activate staff access.
               </p>
             </div>
             <form onSubmit={handleCreateOfficer} className="grid gap-4 sm:grid-cols-2">
@@ -1391,7 +1416,7 @@ export function AdminDashboardPage({
                 />
               </label>
               <label className="space-y-1 text-sm text-[#344054]">
-                <span>Verified work email</span>
+                <span>Work email</span>
                 <input
                   required
                   type="email"
@@ -1419,12 +1444,50 @@ export function AdminDashboardPage({
                   {officerProvisionSuccess}
                 </p>
               )}
+              {officerInvitation && (
+                <div className="sm:col-span-2 rounded-lg border border-[#E5E9F0] bg-[#F5F7FA] p-3">
+                  <p className="text-xs text-[#667085]">
+                    One-time setup code for {officerInvitation.email}. Copy and share it securely;
+                    it is stored only as a hash and expires in seven days.
+                  </p>
+                  <code className="mt-2 block break-all rounded bg-white p-2 text-sm text-[#172033]">
+                    {officerInvitation.token}
+                  </code>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <Button type="submit" variant="navy" size="sm" disabled={isProvisioningOfficer}>
                   {isProvisioningOfficer ? 'Provisioning…' : 'Provision Officer'}
                 </Button>
               </div>
             </form>
+            {officers.some((officer) => !officer.hasAccount) && (
+              <div className="space-y-2 border-t border-[#E5E9F0] pt-4">
+                <p className="text-sm font-medium text-[#172033]">Pending staff invitations</p>
+                {officers
+                  .filter((officer) => !officer.hasAccount)
+                  .map((officer) => (
+                    <div
+                      key={officer.id}
+                      className="flex flex-col gap-2 rounded-lg border border-[#E5E9F0] p-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div>
+                        <p className="text-sm font-medium text-[#172033]">{officer.fullName}</p>
+                        <p className="text-xs text-[#667085]">{officer.email}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={rotatingInvitationId === officer.id}
+                        onClick={() => void handleRotateOfficerInvitation(officer.id, officer.email)}
+                      >
+                        {rotatingInvitationId === officer.id ? 'Generating…' : 'Generate new code'}
+                      </Button>
+                    </div>
+                  ))}
+              </div>
+            )}
           </section>
 
           <section className="bg-white rounded-2xl border border-[#E5E9F0] p-6 space-y-5">
@@ -1433,7 +1496,9 @@ export function AdminDashboardPage({
                 Backend Integration Readiness
               </h2>
               <p className="text-sm text-[#667085] mt-1 leading-relaxed">
-                Staff access requires password and email OTP verification; role assignments are enforced by the API.
+                Reporter sign-in uses an email and password without email codes. Staff roles require a
+                one-time setup token or administrator-issued invitation; authorization is enforced by
+                the API.
                 Reports, notes, assignments, notifications, and audit activity are stored in the
                 development database.
               </p>

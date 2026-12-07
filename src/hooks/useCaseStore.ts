@@ -15,7 +15,8 @@ import type {
   UserSessionProfile,
 } from '../types';
 
-type AuthResult = { ok: boolean; error?: string; requiresOtp?: boolean };
+type AuthResult = { ok: boolean; error?: string; accountCreated?: boolean };
+type StaffRole = 'ADMIN' | 'CASE_OFFICER' | 'USER';
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -148,127 +149,85 @@ export function useCaseStore() {
     };
   }, [applyStaffSession]);
 
-  const beginSignIn = useCallback(
-    async (email: string, password: string) => {
-      const result = await authClient.signIn.email({ email: email.trim(), password });
-      if (result.error) {
-        return { ok: false, error: result.error.message || 'Unable to sign in.' };
-      }
+  const signInWithPassword = useCallback(async (email: string, password: string) => {
+    const result = await authClient.signIn.email({ email: email.trim(), password });
+    if (result.error) {
+      return { ok: false, error: result.error.message || 'Unable to sign in.' };
+    }
+    return { ok: true };
+  }, []);
 
-      if (!result.data || !('twoFactorRedirect' in result.data) || !result.data.twoFactorRedirect) {
+  const establishUserSession = useCallback(async () => {
+    const result = await authClient.getSession({ query: {} });
+    if (result.error || !result.data?.session) {
+      throw new Error(result.error?.message || 'Unable to confirm your sign-in. Please try again.');
+    }
+
+    const sessionUser = result.data.user;
+    const displayName =
+      typeof sessionUser.name === 'string' && sessionUser.name
+        ? sessionUser.name
+        : sessionUser.email;
+    setUserSession({
+      isAuthenticated: true,
+      email: sessionUser.email,
+      name: displayName,
+      authenticatedAt: new Date().toISOString(),
+    });
+    setUserProfile((prev) => ({
+      ...prev,
+      displayName,
+      sessionType: 'Standard Reporter Session',
+    }));
+  }, []);
+
+  const authenticateUser = useCallback(
+    async (email: string, password: string): Promise<AuthResult> => {
+      const result = await signInWithPassword(email, password);
+      if (!result.ok) return result;
+      try {
+        await establishUserSession();
+        return { ok: true };
+      } catch (error) {
         await authClient.signOut({});
-        return {
-          ok: false,
-          error: 'Second-factor verification was not required. Sign-in was blocked.',
-        };
+        return { ok: false, error: errorMessage(error, 'Unable to complete sign-in.') };
       }
-
-      const challenge = await authClient.twoFactor.sendOtp({ trustDevice: false });
-      if (challenge.error) {
-        return {
-          ok: false,
-          error: challenge.error.message || 'Unable to send the sign-in code.',
-        };
-      }
-      return { ok: true, requiresOtp: true };
     },
-    []
+    [establishUserSession, signInWithPassword]
   );
 
-  const authenticateAdmin = useCallback(
-    (email: string, password: string): Promise<AuthResult> =>
-      beginSignIn(email, password),
-    [beginSignIn]
-  );
-
-  const authenticateOfficer = useCallback(
-    (email: string, password: string): Promise<AuthResult> =>
-      beginSignIn(email, password),
-    [beginSignIn]
-  );
-
-  const registerStaff = useCallback(
-    async (email: string, name: string, password: string): Promise<AuthResult> => {
-      const result = await authClient.signUp.email({
-        email: email.trim(),
-        name: name.trim(),
-        password,
-      });
-      if (result.error) {
-        return { ok: false, error: result.error.message || 'Unable to create the account.' };
-      }
-      return { ok: true };
-    },
-    []
-  );
-
-  const verifyStaffEmail = useCallback(
-    async (email: string, otp: string): Promise<AuthResult> => {
-      const verification = await authClient.emailOtp.verifyEmail({
-        email: email.trim(),
-        otp: otp.trim(),
-      });
-      if (verification.error) {
-        return {
-          ok: false,
-          error: verification.error.message || 'The verification code was not accepted.',
-        };
-      }
-      return { ok: true };
-    },
-    []
-  );
-
-  const resendVerificationEmail = useCallback(
-    async (email: string): Promise<AuthResult> => {
-      const result = await authClient.emailOtp.sendVerificationOtp({
-        email: email.trim(),
-        type: 'email-verification',
-      });
-      if (result.error) {
-        return {
-          ok: false,
-          error:
-            result.error.message ||
-            'The email service is temporarily unavailable. Please try again shortly.',
-        };
-      }
-      return { ok: true };
-    },
-    []
-  );
-
-  const verifyStaffSignIn = useCallback(
-    async (otp: string, expectedRole: 'ADMIN' | 'CASE_OFFICER'): Promise<AuthResult> => {
-      const verification = await authClient.twoFactor.verifyOtp({
-        code: otp.trim(),
-        trustDevice: false,
-      });
-      if (verification.error) {
-        return {
-          ok: false,
-          error: verification.error.message || 'The sign-in code was not accepted.',
-        };
-      }
+  const authenticateStaff = useCallback(
+    async (
+      email: string,
+      password: string,
+      role: Exclude<StaffRole, 'USER'>,
+      invitationToken = ''
+    ): Promise<AuthResult> => {
+      const signIn = await signInWithPassword(email, password);
+      if (!signIn.ok) return signIn;
 
       try {
         let staff;
         try {
           staff = await backendApi.staffMe();
         } catch (error) {
-          if (expectedRole !== 'ADMIN') throw error;
-          await backendApi.bootstrapAdministrator();
+          if (!invitationToken.trim()) throw error;
+          if (role === 'ADMIN') {
+            await backendApi.bootstrapAdministrator(invitationToken.trim());
+          } else {
+            await backendApi.claimOfficerInvitation(invitationToken.trim());
+          }
           staff = await backendApi.staffMe();
         }
 
-        if (staff.role !== expectedRole) {
+        if (staff.role !== role) {
           await authClient.signOut({});
           return {
             ok: false,
             error:
-              expectedRole === 'ADMIN'
-                ? 'This verified account is not an administrator.'
-                : 'This verified account is not an authorised case officer.',
+              role === 'ADMIN'
+                ? 'This account is not an administrator.'
+                : 'This account is not an authorised case officer.',
           };
         }
 
@@ -279,7 +238,88 @@ export function useCaseStore() {
         return { ok: false, error: errorMessage(error, 'Unable to verify staff access.') };
       }
     },
-    [applyStaffSession]
+    [applyStaffSession, signInWithPassword]
+  );
+
+  const authenticateAdmin = useCallback(
+    (email: string, password: string, token?: string) =>
+      authenticateStaff(email, password, 'ADMIN', token),
+    [authenticateStaff]
+  );
+
+  const authenticateOfficer = useCallback(
+    (email: string, password: string, token?: string) =>
+      authenticateStaff(email, password, 'CASE_OFFICER', token),
+    [authenticateStaff]
+  );
+
+  const registerAccount = useCallback(
+    async (
+      email: string,
+      name: string,
+      password: string,
+      role: StaffRole,
+      invitationToken = ''
+    ): Promise<AuthResult> => {
+      if (role !== 'USER' && !invitationToken.trim()) {
+        return { ok: false, error: 'Enter the one-time staff setup token.' };
+      }
+
+      const requestOptions =
+        role === 'USER'
+          ? undefined
+          : { headers: { 'x-safespace-staff-invitation': invitationToken.trim() } };
+      const result = await authClient.signUp.email(
+        { email: email.trim(), name: name.trim(), password },
+        requestOptions
+      );
+      if (result.error) {
+        return { ok: false, error: result.error.message || 'Unable to create the account.' };
+      }
+
+      try {
+        if (role === 'ADMIN') {
+          await backendApi.bootstrapAdministrator(invitationToken.trim());
+        } else if (role === 'CASE_OFFICER') {
+          await backendApi.claimOfficerInvitation(invitationToken.trim());
+        }
+      } catch (error) {
+        await authClient.signOut({});
+        return {
+          ok: false,
+          accountCreated: true,
+          error: `Account created, but staff access was not activated. Sign in with the same token to retry. ${errorMessage(error, 'Staff activation failed.')}`,
+        };
+      }
+
+      const signOut = await authClient.signOut({});
+      if (signOut.error) {
+        return {
+          ok: false,
+          accountCreated: true,
+          error: 'Account created. Sign in after reloading to finish setup.',
+        };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const registerStaff = useCallback(
+    (
+      email: string,
+      name: string,
+      password: string,
+      invitationToken: string,
+      role: Exclude<StaffRole, 'USER'>
+    ) => registerAccount(email, name, password, role, invitationToken),
+    [registerAccount]
+  );
+
+  const registerUser = useCallback(
+    (email: string, name: string, password: string) =>
+      registerAccount(email, name, password, 'USER'),
+    [registerAccount]
   );
 
   const logout = useCallback(async () => {
@@ -295,51 +335,6 @@ export function useCaseStore() {
     setUserCases([]);
     setDashboardError('');
   }, []);
-
-  const verifyUserSignIn = useCallback(
-    async (otp: string): Promise<AuthResult> => {
-      const verification = await authClient.twoFactor.verifyOtp({
-        code: otp.trim(),
-        trustDevice: false,
-      });
-      if (verification.error) {
-        return {
-          ok: false,
-          error: verification.error.message || 'The sign-in code was not accepted.',
-        };
-      }
-
-      try {
-        const session = await authClient.getSession({ query: {} });
-        if (session.error || !session.data?.session) {
-          return { ok: false, error: 'Unable to confirm your sign-in. Please try again.' };
-        }
-        const sessionUser = session.data.user;
-        setUserSession({
-          isAuthenticated: true,
-          email: sessionUser.email,
-          name:
-            typeof sessionUser.name === 'string' && sessionUser.name
-              ? sessionUser.name
-              : sessionUser.email,
-          authenticatedAt: new Date().toISOString(),
-        });
-        setUserProfile((prev) => ({
-          ...prev,
-          displayName:
-            typeof sessionUser.name === 'string' && sessionUser.name
-              ? sessionUser.name
-              : sessionUser.email,
-          sessionType: 'Standard Reporter Session',
-        }));
-        return { ok: true };
-      } catch (error) {
-        await authClient.signOut({});
-        return { ok: false, error: errorMessage(error, 'Unable to verify sign-in.') };
-      }
-    },
-    []
-  );
 
   const submitReport = useCallback(async (formData: ReportFormData, files: File[] = []) => {
     const result = await backendApi.submitReport(formData, files);
@@ -470,10 +465,27 @@ export function useCaseStore() {
 
   const createOfficer = useCallback(
     async (input: { email: string; fullName: string; department?: string }) => {
-      await backendApi.createOfficer(input);
-      await refreshStaffData('ADMIN');
+      const result = await backendApi.createOfficer(input);
+      setOfficerAccounts((current) => [
+        ...current,
+        {
+          id: result.id,
+          email: result.email,
+          fullName: result.fullName,
+          displayLabel: result.fullName,
+          role: 'CASE_OFFICER',
+          department: result.department ?? 'Case Operations',
+          hasAccount: false,
+        },
+      ]);
+      return { invitationToken: result.invitationToken };
     },
-    [refreshStaffData]
+    []
+  );
+
+  const rotateOfficerInvitation = useCallback(
+    (officerId: string) => backendApi.rotateOfficerInvitation(officerId),
+    []
   );
 
   const markOfficerNotificationRead = useCallback(
@@ -500,23 +512,19 @@ export function useCaseStore() {
     findPublicTrackedReport,
     addReporterFollowUp,
     userSession,
-    authenticateUser: beginSignIn,
-    registerUser: registerStaff,
-    verifyUserEmail: verifyStaffEmail,
-    resendVerificationEmail,
-    verifyUserSignIn,
+    authenticateUser,
+    registerUser,
     logoutUser: logout,
     officerSession,
     authenticateOfficer,
     registerStaff,
-    verifyStaffEmail,
-    verifyStaffSignIn,
     logoutOfficer: logout,
     officerCases: officerCasesForSession,
     findOfficerCaseById,
     updateOfficerCaseStatus,
     addOfficerCaseNote,
     officerNotifications,
+    rotateOfficerInvitation,
     markOfficerNotificationRead,
     markAllOfficerNotificationsRead,
     adminSession,

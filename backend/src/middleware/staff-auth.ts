@@ -67,10 +67,9 @@ export async function requireIdentity(
     });
     if (
       typeof payload.sub !== 'string' ||
-      typeof payload.email !== 'string' ||
-      payload.emailVerified !== true
+      typeof payload.email !== 'string'
     ) {
-      response.status(401).json({ error: 'A verified email account is required.' });
+      response.status(401).json({ error: 'A valid authenticated account is required.' });
       return;
     }
 
@@ -96,29 +95,15 @@ export async function requireStaff(
 ) {
   const identity = response.locals.identity;
   if (!identity) {
-    response.status(401).json({ error: 'A verified staff identity is required.' });
+    response.status(401).json({ error: 'An authenticated staff identity is required.' });
     return;
   }
 
   try {
     const prisma = getPrismaClient();
-    let account = await prisma.staffAccount.findUnique({
+    const account = await prisma.staffAccount.findUnique({
       where: { authUserId: identity.authUserId },
     });
-
-    if (!account) {
-      await prisma.staffAccount.updateMany({
-        where: {
-          email: identity.email,
-          authUserId: null,
-          isActive: true,
-        },
-        data: { authUserId: identity.authUserId },
-      });
-      account = await prisma.staffAccount.findUnique({
-        where: { authUserId: identity.authUserId },
-      });
-    }
 
     if (!account || !account.isActive || account.email.toLowerCase() !== identity.email) {
       response.status(403).json({ error: 'This account is not authorized as staff.' });

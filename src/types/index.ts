@@ -195,6 +195,7 @@ export interface OfficerAccount {
   email: string;
   role: 'CASE_OFFICER';
   department: string;
+  hasAccount?: boolean;
 }
 
 export interface OfficerSession {

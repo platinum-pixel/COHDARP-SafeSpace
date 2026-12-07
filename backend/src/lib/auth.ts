@@ -1,8 +1,15 @@
 import { betterAuth } from 'better-auth';
-import { emailOTP, jwt, twoFactor } from 'better-auth/plugins';
+import { jwt } from 'better-auth/plugins';
 import { Pool } from 'pg';
-import { sendAuthenticationCode } from './email.js';
 import { config } from '../config.js';
+import { getPrismaClient } from './prisma.js';
+import {
+  hashStaffInvitationToken,
+  isStaffInvitationToken,
+  STAFF_INVITATION_HEADER,
+  staffInvitationIdentifier,
+  secureTokenEquals,
+} from './staff-invitations.js';
 
 /**
  * Ensures the database connection string requires TLS for remote hosts.
@@ -45,42 +52,62 @@ function createAuthInstance() {
     trustedOrigins: config.webOrigins,
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: true,
+      requireEmailVerification: false,
     },
-    disabledPaths: ['/sign-in/email-otp'],
-    databaseHooks: {
-      user: {
-        create: {
-          before: async (user) => ({
-            data: { ...user, twoFactorEnabled: true },
-          }),
-        },
+    user: {
+      validateUserInfo: async ({ user, source }, context) => {
+        if (source.action !== 'create-user') return;
+
+        const email = user.email?.toLowerCase();
+        if (!email) return { error: 'invalid_email', message: 'A valid email is required.' };
+
+        const invitation = context.request?.headers.get(STAFF_INVITATION_HEADER) ?? '';
+        if (email === config.initialAdminEmail) {
+          if (
+            !config.initialAdminBootstrapSecret ||
+            !secureTokenEquals(invitation, config.initialAdminBootstrapSecret)
+          ) {
+            return {
+              error: 'admin_setup_token_required',
+              message: 'A valid initial administrator setup token is required.',
+            };
+          }
+          return;
+        }
+
+        const staffAccount = await getPrismaClient().staffAccount.findUnique({
+          where: { email },
+          select: { role: true, isActive: true, authUserId: true },
+        });
+        if (
+          staffAccount?.role === 'CASE_OFFICER' &&
+          staffAccount.isActive &&
+          !staffAccount.authUserId
+        ) {
+          if (!isStaffInvitationToken(invitation)) {
+            return {
+              error: 'staff_invitation_required',
+              message: 'A valid one-time staff invitation is required.',
+            };
+          }
+          const invite = await getPrismaClient().verification.findFirst({
+            where: {
+              identifier: staffInvitationIdentifier(email),
+              value: hashStaffInvitationToken(invitation),
+              expiresAt: { gt: new Date() },
+            },
+            select: { id: true },
+          });
+          if (!invite) {
+            return {
+              error: 'staff_invitation_required',
+              message: 'A valid one-time staff invitation is required.',
+            };
+          }
+        }
       },
     },
     plugins: [
-      emailOTP({
-        overrideDefaultEmailVerification: true,
-        sendVerificationOnSignUp: true,
-        expiresIn: 300,
-        allowedAttempts: 5,
-        storeOTP: 'hashed',
-        async sendVerificationOTP({ email, otp, type }) {
-          if (type !== 'email-verification') {
-            throw new Error('Only email verification OTP delivery is enabled.');
-          }
-          await sendAuthenticationCode(email, otp, 'email-verification');
-        },
-      }),
-      twoFactor({
-        otpOptions: {
-          allowedAttempts: 5,
-          period: 10,
-          storeOTP: 'hashed',
-          async sendOTP({ user, otp }) {
-            await sendAuthenticationCode(user.email, otp, 'two-factor');
-          },
-        },
-      }),
       jwt({
         jwks: { keyPairConfig: { alg: 'EdDSA', crv: 'Ed25519' } },
         jwt: {

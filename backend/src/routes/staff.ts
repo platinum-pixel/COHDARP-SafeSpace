@@ -1,9 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { readEvidence } from '../lib/evidence-storage.js';
 import { getPrismaClient } from '../lib/prisma.js';
+import { databaseRateLimit } from '../lib/rate-limit.js';
+import {
+  createStaffInvitationToken,
+  hashStaffInvitationToken,
+  isStaffInvitationToken,
+  secureTokenEquals,
+  staffInvitationIdentifier,
+  STAFF_INVITATION_TTL_MS,
+} from '../lib/staff-invitations.js';
 import {
   requireAdmin,
   requireIdentity,
@@ -31,6 +41,7 @@ const staffAccountSchema = z.object({
   fullName: z.string().trim().min(1).max(100),
   department: z.string().trim().max(100).optional(),
 });
+const invitationSchema = z.object({ token: z.string().min(32).max(256) });
 
 const caseUpdateSchema = z
   .object({
@@ -62,65 +73,156 @@ function staffCaseScope(staff: Express.Locals['staff']) {
   return staff?.role === 'ADMIN' ? {} : { assignedOfficerId: staff?.id };
 }
 
-staffRouter.post('/bootstrap', requireIdentity, async (_request, response, next) => {
-  const identity = response.locals.identity;
-  if (!identity || !config.initialAdminEmail) {
-    response.status(503).json({ error: 'Initial administrator setup is not configured.' });
-    return;
-  }
-  if (identity.email !== config.initialAdminEmail) {
-    response.status(403).json({ error: 'This account is not eligible for administrator setup.' });
-    return;
-  }
+staffRouter.post(
+  '/bootstrap',
+  databaseRateLimit('initial-admin-bootstrap', 5),
+  requireIdentity,
+  async (request, response, next) => {
+    const identity = response.locals.identity;
+    const parsed = invitationSchema.safeParse(request.body);
+    if (!identity || !config.initialAdminEmail || !config.initialAdminBootstrapSecret) {
+      response.status(503).json({ error: 'Initial administrator setup is not configured.' });
+      return;
+    }
+    if (!parsed.success || !secureTokenEquals(parsed.data.token, config.initialAdminBootstrapSecret)) {
+      response.status(403).json({ error: 'A valid initial administrator setup token is required.' });
+      return;
+    }
+    if (identity.email !== config.initialAdminEmail) {
+      response.status(403).json({ error: 'This account is not eligible for administrator setup.' });
+      return;
+    }
 
-  try {
-    const prisma = getPrismaClient();
-    const existing = await prisma.staffAccount.findUnique({
-      where: { email: identity.email },
-    });
-    if (existing) {
-      if (existing.authUserId === identity.authUserId && existing.role === 'ADMIN') {
-        response.status(200).json({ data: { id: existing.id, role: existing.role } });
+    try {
+      const prisma = getPrismaClient();
+      const existing = await prisma.staffAccount.findUnique({
+        where: { email: identity.email },
+      });
+      if (existing) {
+        if (existing.authUserId === identity.authUserId && existing.role === 'ADMIN') {
+          response.status(200).json({ data: { id: existing.id, role: existing.role } });
+          return;
+        }
+        if (existing.role !== 'ADMIN' || existing.authUserId) {
+          response.status(409).json({ error: 'An account already exists for the configured email.' });
+          return;
+        }
+
+        const linked = await prisma.staffAccount.updateMany({
+          where: { id: existing.id, authUserId: null },
+          data: { authUserId: identity.authUserId },
+        });
+        if (linked.count !== 1) {
+          response.status(409).json({ error: 'Administrator setup has already been completed.' });
+          return;
+        }
+        response.status(200).json({ data: { id: existing.id, role: 'ADMIN' } });
         return;
       }
-      response.status(409).json({ error: 'An account already exists for the configured email.' });
-      return;
-    }
 
-    const account = await prisma.$transaction(
-      async (transaction) => {
-        const administratorCount = await transaction.staffAccount.count({
-          where: { role: 'ADMIN' },
-        });
-        if (administratorCount > 0) {
-          return null;
-        }
-        return transaction.staffAccount.create({
-          data: {
-            authUserId: identity.authUserId,
-            email: identity.email,
-            fullName: identity.name,
-            role: 'ADMIN',
-          },
-          select: { id: true, role: true },
-        });
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-    );
+      const account = await prisma.$transaction(
+        async (transaction) => {
+          const administratorCount = await transaction.staffAccount.count({
+            where: { role: 'ADMIN' },
+          });
+          if (administratorCount > 0) {
+            return null;
+          }
+          return transaction.staffAccount.create({
+            data: {
+              authUserId: identity.authUserId,
+              email: identity.email,
+              fullName: identity.name,
+              role: 'ADMIN',
+            },
+            select: { id: true, role: true },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      );
 
-    if (!account) {
-      response.status(409).json({ error: 'Administrator setup has already been completed.' });
-      return;
+      if (!account) {
+        response.status(409).json({ error: 'Administrator setup has already been completed.' });
+        return;
+      }
+      response.status(201).json({ data: account });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        response.status(409).json({ error: 'Administrator setup has already been completed.' });
+        return;
+      }
+      next(error);
     }
-    response.status(201).json({ data: account });
-  } catch (error) {
-    if (isUniqueConstraintError(error)) {
-      response.status(409).json({ error: 'Administrator setup has already been completed.' });
-      return;
-    }
-    next(error);
   }
-});
+);
+
+staffRouter.post(
+  '/officers/claim-invitation',
+  databaseRateLimit('claim-officer-invitation', 5),
+  requireIdentity,
+  async (request, response, next) => {
+    const identity = response.locals.identity;
+    const parsed = invitationSchema.safeParse(request.body);
+    if (!identity) {
+      response.status(401).json({ error: 'Sign in to claim this staff invitation.' });
+      return;
+    }
+    if (!parsed.success || !isStaffInvitationToken(parsed.data.token)) {
+      response.status(400).json({ error: 'A valid one-time staff invitation is required.' });
+      return;
+    }
+
+    try {
+      const prisma = getPrismaClient();
+      const existing = await prisma.staffAccount.findUnique({
+        where: { authUserId: identity.authUserId },
+        select: { role: true },
+      });
+      if (existing?.role === 'CASE_OFFICER') {
+        response.status(200).json({ data: { role: existing.role } });
+        return;
+      }
+
+      const identifier = staffInvitationIdentifier(identity.email);
+      const value = hashStaffInvitationToken(parsed.data.token);
+      const now = new Date();
+      await prisma.$transaction(async (transaction) => {
+        const invitation = await transaction.verification.findFirst({
+          where: { identifier, value, expiresAt: { gt: now } },
+          select: { id: true },
+        });
+        if (!invitation) throw new Error('INVITATION_NOT_FOUND');
+
+        const deleted = await transaction.verification.deleteMany({
+          where: { id: invitation.id, expiresAt: { gt: now } },
+        });
+        if (deleted.count !== 1) throw new Error('INVITATION_NOT_FOUND');
+
+        const linked = await transaction.staffAccount.updateMany({
+          where: {
+            email: identity.email,
+            role: 'CASE_OFFICER',
+            isActive: true,
+            authUserId: null,
+          },
+          data: { authUserId: identity.authUserId },
+        });
+        if (linked.count !== 1) throw new Error('STAFF_ACCOUNT_NOT_AVAILABLE');
+      });
+      response.status(200).json({ data: { role: 'CASE_OFFICER' } });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message === 'INVITATION_NOT_FOUND' ||
+          error.message === 'STAFF_ACCOUNT_NOT_AVAILABLE')
+      ) {
+        response.status(403).json({ error: 'This staff invitation is invalid or has expired.' });
+        return;
+      }
+      next(error);
+    }
+  }
+);
 
 staffRouter.use(requireIdentity, requireStaff);
 
@@ -146,9 +248,14 @@ staffRouter.get('/officers', requireAdmin, async (_request, response, next) => {
     const officers = await getPrismaClient().staffAccount.findMany({
       where: { role: 'CASE_OFFICER', isActive: true },
       orderBy: { fullName: 'asc' },
-      select: { id: true, email: true, fullName: true, department: true },
+      select: { id: true, email: true, fullName: true, department: true, authUserId: true },
     });
-    response.status(200).json({ data: officers });
+    response.status(200).json({
+      data: officers.map(({ authUserId, ...officer }) => ({
+        ...officer,
+        hasAccount: Boolean(authUserId),
+      })),
+    });
   } catch (error) {
     next(error);
   }
@@ -191,11 +298,24 @@ staffRouter.post('/officers', requireAdmin, async (request, response, next) => {
   }
 
   try {
-    const officer = await getPrismaClient().staffAccount.create({
-      data: { ...parsed.data, role: 'CASE_OFFICER' },
-      select: { id: true, email: true, fullName: true, department: true },
+    const prisma = getPrismaClient();
+    const invitationToken = createStaffInvitationToken();
+    const officer = await prisma.$transaction(async (transaction) => {
+      const createdOfficer = await transaction.staffAccount.create({
+        data: { ...parsed.data, role: 'CASE_OFFICER' },
+        select: { id: true, email: true, fullName: true, department: true },
+      });
+      await transaction.verification.create({
+        data: {
+          id: randomUUID(),
+          identifier: staffInvitationIdentifier(createdOfficer.email),
+          value: hashStaffInvitationToken(invitationToken),
+          expiresAt: new Date(Date.now() + STAFF_INVITATION_TTL_MS),
+        },
+      });
+      return createdOfficer;
     });
-    response.status(201).json({ data: officer });
+    response.status(201).json({ data: { ...officer, invitationToken } });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       response.status(409).json({ error: 'A staff account already exists for this email.' });
@@ -204,6 +324,48 @@ staffRouter.post('/officers', requireAdmin, async (request, response, next) => {
     next(error);
   }
 });
+
+staffRouter.post(
+  '/officers/:officerId/invitation',
+  requireAdmin,
+  databaseRateLimit('rotate-officer-invitation', 10),
+  async (request, response, next) => {
+    try {
+      const prisma = getPrismaClient();
+      const invitationToken = createStaffInvitationToken();
+      const officer = await prisma.staffAccount.findFirst({
+        where: {
+          id: request.params.officerId,
+          role: 'CASE_OFFICER',
+          isActive: true,
+          authUserId: null,
+        },
+        select: { id: true, email: true },
+      });
+      if (!officer) {
+        response.status(404).json({ error: 'An unclaimed active case officer was not found.' });
+        return;
+      }
+
+      await prisma.$transaction(async (transaction) => {
+        await transaction.verification.deleteMany({
+          where: { identifier: staffInvitationIdentifier(officer.email) },
+        });
+        await transaction.verification.create({
+          data: {
+            id: randomUUID(),
+            identifier: staffInvitationIdentifier(officer.email),
+            value: hashStaffInvitationToken(invitationToken),
+            expiresAt: new Date(Date.now() + STAFF_INVITATION_TTL_MS),
+          },
+        });
+      });
+      response.status(200).json({ data: { invitationToken } });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 staffRouter.get('/cases', async (_request, response, next) => {
   const staff = response.locals.staff;

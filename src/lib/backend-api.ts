@@ -400,10 +400,18 @@ export const backendApi = {
     }>('/staff/me', { authenticated: true });
   },
 
-  async bootstrapAdministrator() {
+  async bootstrapAdministrator(token: string) {
     return request<{ id: string; role: 'ADMIN' }>('/staff/bootstrap', {
       method: 'POST',
-      body: {},
+      body: { token },
+      authenticated: true,
+    });
+  },
+
+  async claimOfficerInvitation(token: string) {
+    return request<{ role: 'CASE_OFFICER' }>('/staff/officers/claim-invitation', {
+      method: 'POST',
+      body: { token },
       authenticated: true,
     });
   },
@@ -432,7 +440,13 @@ export const backendApi = {
 
   async officers(): Promise<OfficerAccount[]> {
     const officers = await request<
-      Array<{ id: string; email: string; fullName: string; department: string | null }>
+      Array<{
+        id: string;
+        email: string;
+        fullName: string;
+        department: string | null;
+        hasAccount: boolean;
+      }>
     >('/staff/officers', { authenticated: true });
     return officers.map((officer) => ({
       ...officer,
@@ -443,13 +457,26 @@ export const backendApi = {
   },
 
   async createOfficer(input: { email: string; fullName: string; department?: string }) {
-    return request<{ id: string; email: string; fullName: string; department: string | null }>(
+    return request<{
+      id: string;
+      email: string;
+      fullName: string;
+      department: string | null;
+      invitationToken: string;
+    }>(
       '/staff/officers',
       {
         method: 'POST',
         body: input,
         authenticated: true,
       }
+    );
+  },
+
+  async rotateOfficerInvitation(officerId: string) {
+    return request<{ invitationToken: string }>(
+      `/staff/officers/${encodeURIComponent(officerId)}/invitation`,
+      { method: 'POST', authenticated: true }
     );
   },
 

@@ -4,16 +4,18 @@ import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import type { AppPath } from '../../types';
 
-type AuthResult = { ok: boolean; error?: string; requiresOtp?: boolean };
+type AuthResult = { ok: boolean; error?: string; accountCreated?: boolean };
 
 interface StaffAuthGateProps {
   role: 'ADMIN' | 'CASE_OFFICER' | 'USER';
   title: string;
-  onAuthenticate: (email: string, password: string) => Promise<AuthResult>;
-  onRegister: (email: string, name: string, password: string) => Promise<AuthResult>;
-  onVerifyEmail: (email: string, otp: string) => Promise<AuthResult>;
-  onResendVerificationEmail: (email: string) => Promise<AuthResult>;
-  onVerifySignIn: (otp: string) => Promise<AuthResult>;
+  onAuthenticate: (email: string, password: string, invitationToken?: string) => Promise<AuthResult>;
+  onRegister: (
+    email: string,
+    name: string,
+    password: string,
+    invitationToken?: string
+  ) => Promise<AuthResult>;
   onNavigatePublic: (path?: AppPath) => void;
   initialMode?: 'sign-in' | 'sign-up';
   workspaceLabel?: string;
@@ -26,22 +28,17 @@ export function StaffAuthGate({
   title,
   onAuthenticate,
   onRegister,
-  onVerifyEmail,
-  onResendVerificationEmail,
-  onVerifySignIn,
   onNavigatePublic,
   initialMode = 'sign-in',
   workspaceLabel,
   description,
   createAccountLabel = 'Create a staff account',
 }: StaffAuthGateProps) {
-  const [mode, setMode] = useState<
-    'sign-in' | 'sign-up' | 'verify-email' | 'verify-sign-in'
-  >(initialMode);
+  const [mode, setMode] = useState<'sign-in' | 'sign-up'>(initialMode);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
-  const [otp, setOtp] = useState('');
+  const [invitationToken, setInvitationToken] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -54,27 +51,22 @@ export function StaffAuthGate({
     try {
       const result =
         mode === 'sign-in'
-          ? await onAuthenticate(email, password)
-          : mode === 'sign-up'
-            ? await onRegister(email, name, password)
-            : mode === 'verify-email'
-              ? await onVerifyEmail(email, otp)
-              : await onVerifySignIn(otp);
+          ? await onAuthenticate(email, password, invitationToken)
+          : await onRegister(email, name, password, invitationToken);
       if (!result.ok) {
         setError(result.error || 'Unable to verify this account.');
+        if (result.accountCreated) {
+          setMode('sign-in');
+          setPassword('');
+          setMessage('Your account was created. Sign in with the same setup token to finish activation.');
+        }
         return;
       }
       if (mode === 'sign-up') {
-        setMode('verify-email');
-        setMessage('We requested a verification code. Check your inbox and spam/junk folder.');
-      } else if (mode === 'sign-in' && result.requiresOtp) {
-        setMode('verify-sign-in');
-        setMessage('A sign-in code has been sent to your email.');
-      } else if (mode === 'verify-email') {
-        setOtp('');
-        setPassword('');
         setMode('sign-in');
-        setMessage('Email verified. Sign in with your password to receive a sign-in code.');
+        setPassword('');
+        setInvitationToken('');
+        setMessage('Account created. Sign in with your email and password.');
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to complete sign-in.');
@@ -83,40 +75,12 @@ export function StaffAuthGate({
     }
   };
 
-  const handleResendVerificationEmail = async () => {
-    setError('');
-    setMessage('');
-    setBusy(true);
-    try {
-      const result = await onResendVerificationEmail(email);
-      if (!result.ok) {
-        setError(
-          result.error || 'The email service is temporarily unavailable. Please try again shortly.'
-        );
-        return;
-      }
-      setMessage('A new code was requested. Check your inbox and spam/junk folder.');
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : 'The email service is temporarily unavailable. Please try again shortly.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const heading =
-    mode === 'verify-email'
-      ? 'Verify your email'
-      : mode === 'verify-sign-in'
-        ? 'Verify your sign-in'
-        : mode === 'sign-up'
-          ? role === 'USER'
-            ? 'Create your account'
-            : 'Create a staff account'
-          : title;
+    mode === 'sign-up'
+      ? role === 'USER'
+        ? 'Create your account'
+        : 'Create a staff account'
+      : title;
 
   const resolvedWorkspaceLabel =
     workspaceLabel ??
@@ -128,7 +92,7 @@ export function StaffAuthGate({
 
   const resolvedDescription =
     description ??
-    'Sign-in uses verified email accounts. Creating an account does not grant staff access; an administrator must provision case officers.';
+    'Sign in with your email and password. Staff access requires administrator authorization.';
 
   return (
     <div className="min-h-screen bg-[#F5F7FA] flex flex-col justify-center items-center px-4 py-12 text-[#172033]">
@@ -187,69 +151,38 @@ export function StaffAuthGate({
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="username"
                 required
-                readOnly={mode === 'verify-email' || mode === 'verify-sign-in'}
                 className="form-control w-full h-10 px-3.5 rounded-lg border border-[#E5E9F0] bg-white text-sm text-[#172033]"
               />
             </FormField>
 
-            {mode === 'verify-email' || mode === 'verify-sign-in' ? (
-              <FormField
-                id={`${role}-otp`}
-                label={mode === 'verify-email' ? 'Email verification code' : 'Sign-in code'}
+            <FormField id={`${role}-password`} label="Password" required>
+              <input
+                id={`${role}-password`}
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
+                minLength={mode === 'sign-up' ? 8 : undefined}
                 required
+                className="form-control w-full h-10 px-3.5 rounded-lg border border-[#E5E9F0] bg-white text-sm text-[#172033]"
+              />
+            </FormField>
+
+            {role !== 'USER' && (
+              <FormField
+                id={`${role}-invitation-token`}
+                label={role === 'ADMIN' ? 'Initial admin setup token' : 'One-time staff invitation'}
+                required={mode === 'sign-up'}
               >
                 <input
-                  id={`${role}-otp`}
-                  value={otp}
-                  onChange={(event) => setOtp(event.target.value)}
-                  inputMode="numeric"
+                  id={`${role}-invitation-token`}
+                  value={invitationToken}
+                  onChange={(event) => setInvitationToken(event.target.value)}
                   autoComplete="one-time-code"
-                  maxLength={6}
-                  required
+                  required={mode === 'sign-up'}
                   className="form-control w-full h-10 px-3.5 rounded-lg border border-[#E5E9F0] bg-white text-sm text-[#172033]"
                 />
               </FormField>
-            ) : (
-              <FormField id={`${role}-password`} label="Password" required>
-                <input
-                  id={`${role}-password`}
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
-                  minLength={8}
-                  required
-                  className="form-control w-full h-10 px-3.5 rounded-lg border border-[#E5E9F0] bg-white text-sm text-[#172033]"
-                />
-              </FormField>
-            )}
-
-            {mode === 'sign-in' && (
-              <button
-                type="button"
-                onClick={handleResendVerificationEmail}
-                disabled={busy || !email.trim()}
-                className="text-xs font-medium text-[#174EA6] hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {busy ? 'Please wait…' : 'Resend verification code'}
-              </button>
-            )}
-
-            {mode === 'verify-email' && (
-              <div className="space-y-2">
-                <p className="text-xs text-[#667085]">
-                  Enter the code sent to your email to verify the account. You will sign in
-                  afterward with your password and a separate one-time code.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleResendVerificationEmail}
-                  disabled={busy}
-                  className="text-xs font-medium text-[#174EA6] hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {busy ? 'Please wait…' : 'Resend verification code'}
-                </button>
-              </div>
             )}
 
             {error && (
@@ -272,17 +205,14 @@ export function StaffAuthGate({
               <span>
                 {busy
                   ? 'Please wait…'
-                  : mode === 'verify-email' || mode === 'verify-sign-in'
-                    ? 'Verify and Continue'
-                    : mode === 'sign-up'
+                  : mode === 'sign-up'
                       ? 'Create Account'
                       : 'Sign In'}
               </span>
             </Button>
           </form>
 
-          {mode !== 'verify-email' && mode !== 'verify-sign-in' && (
-            <button
+          <button
               type="button"
               onClick={() => {
                 setError('');
@@ -292,22 +222,7 @@ export function StaffAuthGate({
               className="w-full text-xs font-medium text-[#174EA6] hover:underline"
             >
               {mode === 'sign-in' ? createAccountLabel : 'Back to sign in'}
-            </button>
-          )}
-          {(mode === 'verify-email' || mode === 'verify-sign-in') && (
-            <button
-              type="button"
-              onClick={() => {
-                setError('');
-                setMessage('');
-                setOtp('');
-                setMode('sign-in');
-              }}
-              className="w-full text-xs font-medium text-[#174EA6] hover:underline"
-            >
-              Back to sign in
-            </button>
-          )}
+          </button>
         </div>
       </div>
     </div>

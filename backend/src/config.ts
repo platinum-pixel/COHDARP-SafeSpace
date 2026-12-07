@@ -25,14 +25,8 @@ const configSchema = z.object({
   BETTER_AUTH_JWKS_URL: z.string().url().optional(),
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   INITIAL_ADMIN_EMAIL: z.string().email().optional(),
+  INITIAL_ADMIN_BOOTSTRAP_SECRET: z.string().min(32).optional(),
   RATE_LIMIT_HMAC_KEY: z.string().min(32).optional(),
-  RESEND_API_KEY: z.string().min(1).optional(),
-  SMTP_HOST: z.string().min(1).optional(),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
-  SMTP_SECURE: z.enum(['true', 'false']).default('false'),
-  SMTP_USER: z.string().min(1).optional(),
-  SMTP_PASSWORD: z.string().min(1).optional(),
-  SMTP_FROM: z.string().min(1).optional(),
   AWS_ACCESS_KEY_ID: z.string().min(1).optional(),
   AWS_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   AWS_ENDPOINT_URL_S3: z.string().url().optional(),
@@ -60,9 +54,6 @@ if (result.data.NODE_ENV === 'production') {
     !result.data.BETTER_AUTH_BASE_URL && 'BETTER_AUTH_BASE_URL',
     !result.data.BETTER_AUTH_JWKS_URL && 'BETTER_AUTH_JWKS_URL',
     !result.data.BETTER_AUTH_SECRET && 'BETTER_AUTH_SECRET',
-    !result.data.RESEND_API_KEY && !result.data.SMTP_HOST && 'RESEND_API_KEY or SMTP_HOST',
-    !result.data.RESEND_API_KEY && result.data.SMTP_HOST && !result.data.SMTP_PORT && 'SMTP_PORT',
-    !result.data.SMTP_FROM && 'SMTP_FROM',
   ].filter(Boolean);
 
   if (missing.length > 0) {
@@ -84,18 +75,6 @@ if (result.data.NODE_ENV === 'production') {
   }
 }
 
-if (Boolean(result.data.SMTP_USER) !== Boolean(result.data.SMTP_PASSWORD)) {
-  throw new Error('SMTP_USER and SMTP_PASSWORD must either both be set or both be empty.');
-}
-
-if (
-  result.data.SMTP_HOST &&
-  !result.data.RESEND_API_KEY &&
-  (!result.data.SMTP_PORT || !result.data.SMTP_FROM)
-) {
-  throw new Error('SMTP_PORT and SMTP_FROM are required when SMTP_HOST is configured.');
-}
-
 export const config = {
   nodeEnv: result.data.NODE_ENV,
   port: result.data.PORT,
@@ -104,13 +83,7 @@ export const config = {
   betterAuthBaseUrl: result.data.BETTER_AUTH_BASE_URL,
   betterAuthJwksUrl: result.data.BETTER_AUTH_JWKS_URL,
   betterAuthSecret: result.data.BETTER_AUTH_SECRET,
-  resendApiKey: result.data.RESEND_API_KEY,
-  smtpHost: result.data.SMTP_HOST,
-  smtpPort: result.data.SMTP_PORT,
-  smtpSecure: result.data.SMTP_SECURE === 'true' || result.data.SMTP_PORT === 465,
-  smtpUser: result.data.SMTP_USER,
-  smtpPassword: result.data.SMTP_PASSWORD,
-  smtpFrom: result.data.SMTP_FROM,
+  initialAdminBootstrapSecret: result.data.INITIAL_ADMIN_BOOTSTRAP_SECRET,
   initialAdminEmail: result.data.INITIAL_ADMIN_EMAIL?.toLowerCase(),
   rateLimitHmacKey: result.data.RATE_LIMIT_HMAC_KEY ?? 'development-only-rate-limit-key',
   trustProxy: result.data.NODE_ENV === 'production' ? 1 : false,
