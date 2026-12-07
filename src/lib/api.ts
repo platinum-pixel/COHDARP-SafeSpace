@@ -1,14 +1,12 @@
+import { resolveApiBaseUrl } from './api-url';
+
 const isProductionBuild = process.env.NODE_ENV === 'production';
 const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
-
-if (isProductionBuild && !configuredApiBaseUrl) {
-  throw new Error('NEXT_PUBLIC_API_BASE_URL must be configured for production builds.');
-}
 
 export const API_CONFIG = {
   IS_PRODUCTION: isProductionBuild,
   USE_MOCK_BACKEND: false,
-  BASE_URL: (configuredApiBaseUrl || 'http://localhost:4000/api').replace(/\/+$/, ''),
+  BASE_URL: resolveApiBaseUrl(configuredApiBaseUrl, isProductionBuild),
   ENDPOINTS: {
     SUBMIT_REPORT: '/reports',
     TRACK_REPORT: '/reports/track',

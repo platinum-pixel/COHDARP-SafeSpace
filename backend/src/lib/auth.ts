@@ -2,14 +2,7 @@ import { betterAuth } from 'better-auth';
 import { jwt } from 'better-auth/plugins';
 import { Pool } from 'pg';
 import { config } from '../config.js';
-import { getPrismaClient } from './prisma.js';
-import {
-  hashStaffInvitationToken,
-  isStaffInvitationToken,
-  STAFF_INVITATION_HEADER,
-  staffInvitationIdentifier,
-  secureTokenEquals,
-} from './staff-invitations.js';
+import { STAFF_INVITATION_HEADER, secureTokenEquals } from './staff-invitations.js';
 
 /**
  * Ensures the database connection string requires TLS for remote hosts.
@@ -59,7 +52,12 @@ function createAuthInstance() {
         if (source.action !== 'create-user') return;
 
         const email = user.email?.toLowerCase();
-        if (!email) return { error: 'invalid_email', message: 'A valid email is required.' };
+        if (!email) {
+          return {
+            error: 'invalid_email',
+            errorDescription: 'A valid email is required.',
+          };
+        }
 
         const invitation = context.request?.headers.get(STAFF_INVITATION_HEADER) ?? '';
         if (email === config.initialAdminEmail) {
@@ -69,41 +67,10 @@ function createAuthInstance() {
           ) {
             return {
               error: 'admin_setup_token_required',
-              message: 'A valid initial administrator setup token is required.',
+              errorDescription: 'A valid initial administrator setup token is required.',
             };
           }
           return;
-        }
-
-        const staffAccount = await getPrismaClient().staffAccount.findUnique({
-          where: { email },
-          select: { role: true, isActive: true, authUserId: true },
-        });
-        if (
-          staffAccount?.role === 'CASE_OFFICER' &&
-          staffAccount.isActive &&
-          !staffAccount.authUserId
-        ) {
-          if (!isStaffInvitationToken(invitation)) {
-            return {
-              error: 'staff_invitation_required',
-              message: 'A valid one-time staff invitation is required.',
-            };
-          }
-          const invite = await getPrismaClient().verification.findFirst({
-            where: {
-              identifier: staffInvitationIdentifier(email),
-              value: hashStaffInvitationToken(invitation),
-              expiresAt: { gt: new Date() },
-            },
-            select: { id: true },
-          });
-          if (!invite) {
-            return {
-              error: 'staff_invitation_required',
-              message: 'A valid one-time staff invitation is required.',
-            };
-          }
         }
       },
     },

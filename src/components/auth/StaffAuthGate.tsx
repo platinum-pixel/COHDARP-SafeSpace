@@ -173,6 +173,11 @@ export function StaffAuthGate({
                 id={`${role}-invitation-token`}
                 label={role === 'ADMIN' ? 'Initial admin setup token' : 'One-time staff invitation'}
                 required={mode === 'sign-up'}
+                helperText={
+                  role === 'ADMIN'
+                    ? 'Ask the deployment operator for the token configured as INITIAL_ADMIN_BOOTSTRAP_SECRET on the API service.'
+                    : 'Ask a SafeSpace administrator to issue or rotate your one-time invitation.'
+                }
               >
                 <input
                   id={`${role}-invitation-token`}

@@ -1,8 +1,9 @@
-const apiBaseUrl = (
-  process.env.API_BASE_URL ||
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  'http://localhost:4000/api'
-).replace(/\/+$/, '');
+import { resolveApiBaseUrl } from '../../../../../src/lib/api-url';
+
+const apiBaseUrl = resolveApiBaseUrl(
+  process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE_URL,
+  process.env.NODE_ENV === 'production'
+);
 
 async function proxyAuthenticationRequest(request: Request) {
   const incomingUrl = new URL(request.url);
