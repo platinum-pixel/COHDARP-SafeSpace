@@ -18,6 +18,7 @@ app.use(cors({ origin: config.webOrigins, credentials: true }));
 const betterAuthHandler = toNodeHandler(auth);
 app.all('/api/auth/*', async (request, response, next) => {
   try {
+    request.headers['x-safespace-client-ip'] = request.ip;
     await betterAuthHandler(request, response);
   } catch (error) {
     next(error);

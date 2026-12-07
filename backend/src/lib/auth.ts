@@ -91,6 +91,9 @@ function createAuthInstance() {
     ],
     advanced: {
       useSecureCookies: config.nodeEnv === 'production',
+      ipAddress: {
+        ipAddressHeaders: ['x-safespace-client-ip'],
+      },
     },
     session: {
       expiresIn: 60 * 60 * 8,
