@@ -7,6 +7,7 @@ interface OfficerAuthGateProps {
   onAuthenticate: (email: string, password: string) => Promise<AuthResult>;
   onRegister: (email: string, name: string, password: string) => Promise<AuthResult>;
   onVerifyEmail: (email: string, otp: string) => Promise<AuthResult>;
+  onResendVerificationEmail: (email: string) => Promise<AuthResult>;
   onVerifySignIn: (otp: string) => Promise<AuthResult>;
   onNavigatePublic: (path?: AppPath) => void;
 }

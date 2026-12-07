@@ -12,6 +12,7 @@ interface StaffAuthGateProps {
   onAuthenticate: (email: string, password: string) => Promise<AuthResult>;
   onRegister: (email: string, name: string, password: string) => Promise<AuthResult>;
   onVerifyEmail: (email: string, otp: string) => Promise<AuthResult>;
+  onResendVerificationEmail: (email: string) => Promise<AuthResult>;
   onVerifySignIn: (otp: string) => Promise<AuthResult>;
   onNavigatePublic: (path?: AppPath) => void;
   initialMode?: 'sign-in' | 'sign-up';
@@ -26,6 +27,7 @@ export function StaffAuthGate({
   onAuthenticate,
   onRegister,
   onVerifyEmail,
+  onResendVerificationEmail,
   onVerifySignIn,
   onNavigatePublic,
   initialMode = 'sign-in',
@@ -64,7 +66,7 @@ export function StaffAuthGate({
       }
       if (mode === 'sign-up') {
         setMode('verify-email');
-        setMessage('Check your email for the verification code.');
+        setMessage('We requested a verification code. Check your inbox and spam/junk folder.');
       } else if (mode === 'sign-in' && result.requiresOtp) {
         setMode('verify-sign-in');
         setMessage('A sign-in code has been sent to your email.');
@@ -76,6 +78,24 @@ export function StaffAuthGate({
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to complete sign-in.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendVerificationEmail = async () => {
+    setError('');
+    setMessage('');
+    setBusy(true);
+    try {
+      const result = await onResendVerificationEmail(email);
+      if (!result.ok) {
+        setError(result.error || 'Unable to resend the verification code.');
+        return;
+      }
+      setMessage('A new code was requested. Check your inbox and spam/junk folder.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to resend the verification code.');
     } finally {
       setBusy(false);
     }
@@ -199,10 +219,20 @@ export function StaffAuthGate({
             )}
 
             {mode === 'verify-email' && (
-              <p className="text-xs text-[#667085]">
-                Use the code sent to your email to verify the account. You will sign in afterward
-                with your password and a separate one-time code.
-              </p>
+              <div className="space-y-2">
+                <p className="text-xs text-[#667085]">
+                  Enter the code sent to your email to verify the account. You will sign in
+                  afterward with your password and a separate one-time code.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResendVerificationEmail}
+                  disabled={busy}
+                  className="text-xs font-medium text-[#174EA6] hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {busy ? 'Please wait…' : 'Resend verification code'}
+                </button>
+              </div>
             )}
 
             {error && (

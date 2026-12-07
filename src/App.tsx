@@ -102,6 +102,7 @@ export default function App() {
     authenticateUser,
     registerUser,
     verifyUserEmail,
+    resendVerificationEmail,
     verifyUserSignIn,
     logoutUser,
     officerSession,
@@ -191,6 +192,7 @@ export default function App() {
           }}
           onRegister={registerStaff}
           onVerifyEmail={verifyStaffEmail}
+          onResendVerificationEmail={resendVerificationEmail}
           onVerifySignIn={(otp) =>
             verifyStaffSignIn(otp, 'CASE_OFFICER').then((result) => {
               if (result.ok && currentPath === '/officer') navigate('/officer/dashboard');
@@ -262,6 +264,7 @@ export default function App() {
           }
           onRegister={registerStaff}
           onVerifyEmail={verifyStaffEmail}
+          onResendVerificationEmail={resendVerificationEmail}
           onVerifySignIn={(otp) =>
             verifyStaffSignIn(otp, 'ADMIN').then((result) => {
               if (result.ok && currentPath === '/admin') navigate('/admin');
@@ -325,6 +328,7 @@ export default function App() {
           onAuthenticate={authenticateUser}
           onRegister={registerUser}
           onVerifyEmail={verifyUserEmail}
+          onResendVerificationEmail={resendVerificationEmail}
           onVerifySignIn={(otp) =>
             verifyUserSignIn(otp).then((result) => {
               if (result.ok && currentPath === '/dashboard') {

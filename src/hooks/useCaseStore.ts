@@ -219,6 +219,23 @@ export function useCaseStore() {
     []
   );
 
+  const resendVerificationEmail = useCallback(
+    async (email: string): Promise<AuthResult> => {
+      const result = await authClient.emailOtp.sendVerificationOtp({
+        email: email.trim(),
+        type: 'email-verification',
+      });
+      if (result.error) {
+        return {
+          ok: false,
+          error: result.error.message || 'Unable to resend the verification code.',
+        };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
   const verifyStaffSignIn = useCallback(
     async (otp: string, expectedRole: 'ADMIN' | 'CASE_OFFICER'): Promise<AuthResult> => {
       const verification = await authClient.twoFactor.verifyOtp({
@@ -484,6 +501,7 @@ export function useCaseStore() {
     authenticateUser: beginSignIn,
     registerUser: registerStaff,
     verifyUserEmail: verifyStaffEmail,
+    resendVerificationEmail,
     verifyUserSignIn,
     logoutUser: logout,
     officerSession,
