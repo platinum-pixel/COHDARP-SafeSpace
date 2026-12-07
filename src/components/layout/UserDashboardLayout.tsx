@@ -69,7 +69,7 @@ export function UserDashboardLayout({
             className="inline-flex items-center gap-2.5 min-w-0 cursor-pointer"
           >
             <img
-              src="/assets/cohdarp-logo.jpeg"
+              src="/assets/cohdarp-logo.png"
               alt=""
               className="w-8 h-8 rounded-lg object-cover shrink-0"
               aria-hidden="true"

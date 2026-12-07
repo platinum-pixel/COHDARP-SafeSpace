@@ -18,7 +18,7 @@ export function Footer({ onNavigate }: FooterProps) {
               className="inline-flex items-center gap-2.5 font-display font-bold text-lg tracking-tight text-white cursor-pointer"
             >
               <img
-                src="/cohdarp-logo.jpeg"
+                src="/assets/cohdarp-logo.png"
                 alt=""
                 className="w-9 h-9 rounded-lg object-cover"
                 aria-hidden="true"

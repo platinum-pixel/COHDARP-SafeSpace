@@ -31,7 +31,7 @@ export function HomeLandingPage({ onNavigate }: HomeLandingPageProps) {
             className="inline-flex items-center gap-2.5 font-display font-semibold text-base tracking-tight text-[#0B1F45] whitespace-nowrap shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-[#174EA6]"
           >
             <img
-              src="/assets/cohdarp-logo.jpeg"
+              src="/assets/cohdarp-logo.png"
               alt=""
               className="w-8 h-8 rounded-lg object-cover shrink-0"
               aria-hidden="true"
@@ -175,7 +175,7 @@ export function HomeLandingPage({ onNavigate }: HomeLandingPageProps) {
             <div className="sm:col-span-2 lg:col-span-4 space-y-3.5 pr-0 lg:pr-6">
               <div className="inline-flex items-center gap-2.5">
                 <img
-                  src="/assets/cohdarp-logo.jpeg"
+                  src="/assets/cohdarp-logo.png"
                   alt=""
                   className="w-8 h-8 rounded-lg object-cover shrink-0"
                   aria-hidden="true"

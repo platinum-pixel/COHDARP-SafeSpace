@@ -35,7 +35,7 @@ export function PublicLayout({ currentPath, onNavigate, children }: PublicLayout
             className="inline-flex items-center gap-2.5 font-display font-semibold text-base tracking-tight text-[#0B1F45] whitespace-nowrap shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-[#174EA6]"
           >
             <img
-              src="/assets/cohdarp-logo.jpeg"
+              src="/assets/cohdarp-logo.png"
               alt=""
               className="w-8 h-8 rounded-lg object-cover shrink-0"
               aria-hidden="true"
@@ -155,7 +155,7 @@ export function PublicLayout({ currentPath, onNavigate, children }: PublicLayout
           <div className="sm:col-span-2 lg:col-span-4 space-y-2.5">
             <div className="inline-flex items-center gap-2">
               <img
-                src="/assets/cohdarp-logo.jpeg"
+                src="/assets/cohdarp-logo.png"
                 alt=""
                 className="w-7 h-7 rounded-md object-cover shrink-0"
                 aria-hidden="true"

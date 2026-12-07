@@ -120,7 +120,7 @@ export function StaffAuthGate({
           <div className="flex items-start gap-3.5">
             <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#0B1F45] shrink-0">
               <img
-                src="/assets/cohdarp-logo.jpeg"
+                src="/assets/cohdarp-logo.png"
                 alt=""
                 className="w-8 h-8 rounded-lg object-cover"
                 aria-hidden="true"

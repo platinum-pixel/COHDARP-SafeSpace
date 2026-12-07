@@ -41,7 +41,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
           className="inline-flex items-center gap-2.5 text-left font-display font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2EC4B6]"
         >
           <img
-            src="/cohdarp-logo.jpeg"
+            src="/assets/cohdarp-logo.png"
             alt=""
             className="w-9 h-9 rounded-lg object-cover shrink-0"
             aria-hidden="true"
