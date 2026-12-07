@@ -101,7 +101,7 @@ export const config = {
   betterAuthSecret: result.data.BETTER_AUTH_SECRET,
   smtpHost: result.data.SMTP_HOST,
   smtpPort: result.data.SMTP_PORT,
-  smtpSecure: result.data.SMTP_SECURE === 'true',
+  smtpSecure: result.data.SMTP_SECURE === 'true' || result.data.SMTP_PORT === 465,
   smtpUser: result.data.SMTP_USER,
   smtpPassword: result.data.SMTP_PASSWORD,
   smtpFrom: result.data.SMTP_FROM,

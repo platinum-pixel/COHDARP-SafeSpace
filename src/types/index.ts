@@ -224,3 +224,10 @@ export interface UserSessionProfile {
   sessionType: 'Anonymous / Reference Session' | 'Standard Reporter Session';
   preferredLanguage: string;
 }
+
+export interface UserSession {
+  isAuthenticated: boolean;
+  email: string;
+  name: string;
+  authenticatedAt: string;
+}

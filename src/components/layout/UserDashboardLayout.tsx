@@ -6,11 +6,11 @@ import {
   Globe,
   HelpCircle,
   Home,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Shield,
   User,
   X,
 } from 'lucide-react';
@@ -23,6 +23,7 @@ interface UserDashboardLayoutProps {
   onNavigate: (path: AppPath) => void;
   userDisplayName: string;
   userCasesCount: number;
+  onLogout: () => void;
   children: React.ReactNode;
 }
 
@@ -31,6 +32,7 @@ export function UserDashboardLayout({
   onNavigate,
   userDisplayName,
   userCasesCount,
+  onLogout,
   children,
 }: UserDashboardLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -66,9 +68,12 @@ export function UserDashboardLayout({
             onClick={() => go('/')}
             className="inline-flex items-center gap-2.5 min-w-0 cursor-pointer"
           >
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#174EA6] border border-white/15 shrink-0">
-              <Shield className="w-4 h-4 text-[#F5B800]" strokeWidth={2.2} aria-hidden="true" />
-            </span>
+            <img
+              src="/assets/cohdarp-logo.jpeg"
+              alt=""
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
+              aria-hidden="true"
+            />
             {!isNarrow && (
               <span className="font-display font-semibold text-sm tracking-tight truncate">
                 COHDARP SafeSpace
@@ -151,6 +156,17 @@ export function UserDashboardLayout({
           >
             <Globe className="w-4 h-4 text-[#F5B800] shrink-0" aria-hidden="true" />
             {!isNarrow && <span>Public Website</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-white/75 hover:bg-white/8 hover:text-white transition-colors cursor-pointer ${
+              isNarrow ? 'justify-center' : ''
+            }`}
+          >
+            <LogOut className="w-4 h-4 text-[#F5B800] shrink-0" aria-hidden="true" />
+            {!isNarrow && <span>Sign Out</span>}
           </button>
 
           {!isNarrow && (

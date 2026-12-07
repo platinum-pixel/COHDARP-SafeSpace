@@ -24,12 +24,18 @@ export async function sendAuthenticationCode(
   });
 
   const isSignup = purpose === 'email-verification';
-  await transporter.sendMail({
-    from: config.smtpFrom,
-    to: email,
-    subject: isSignup ? 'Verify your SafeSpace email' : 'Your SafeSpace sign-in code',
-    text: isSignup
-      ? `Your SafeSpace email verification code is ${code}. It expires in 5 minutes.`
-      : `Your SafeSpace sign-in code is ${code}. It expires in 10 minutes.`,
-  });
+  try {
+    await transporter.sendMail({
+      from: config.smtpFrom,
+      to: email,
+      subject: isSignup ? 'Verify your SafeSpace email' : 'Your SafeSpace sign-in code',
+      text: isSignup
+        ? `Your SafeSpace email verification code is ${code}. It expires in 5 minutes.`
+        : `Your SafeSpace sign-in code is ${code}. It expires in 10 minutes.`,
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'Unknown SMTP error.';
+    console.error(`Authentication email delivery failed (${purpose}): ${detail}`);
+    throw new Error('Unable to deliver the authentication email. Check the API SMTP settings.');
+  }
 }

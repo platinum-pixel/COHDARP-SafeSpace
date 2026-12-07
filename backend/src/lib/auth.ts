@@ -4,13 +4,42 @@ import { Pool } from 'pg';
 import { sendAuthenticationCode } from './email.js';
 import { config } from '../config.js';
 
+/**
+ * Ensures the database connection string requires TLS for remote hosts.
+ * Neon and most managed Postgres providers reject unencrypted connections,
+ * so better-auth's raw `pg` Pool (which does not use Prisma's Neon adapter)
+ * must explicitly request SSL when the connection string omits it.
+ */
+function withRequiredSsl(connectionString: string | undefined): string | undefined {
+  if (!connectionString) return connectionString;
+  try {
+    const url = new URL(connectionString);
+    const isLocalHost =
+      url.hostname === 'localhost' ||
+      url.hostname === '127.0.0.1' ||
+      url.hostname === '::1';
+    if (isLocalHost) return connectionString;
+
+    const hasSslMode = url.searchParams.has('sslmode');
+    if (!hasSslMode) {
+      url.searchParams.set('sslmode', 'require');
+    }
+    return url.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 function createAuthInstance() {
   return betterAuth({
     appName: 'COHDARP SafeSpace',
     baseURL: config.betterAuthBaseUrl,
     basePath: '/api/auth',
     secret: config.betterAuthSecret,
-    database: new Pool({ connectionString: config.databaseUrl, max: 5 }),
+    database: new Pool({
+      connectionString: withRequiredSsl(config.databaseUrl),
+      max: 5,
+    }),
     trustedOrigins: config.webOrigins,
     emailAndPassword: {
       enabled: true,

@@ -3,6 +3,10 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'COHDARP SafeSpace — Digital Abuse Reporting & Safety Platform',
+  icons: {
+    icon: '/cohdarp-logo.jpeg',
+    apple: '/cohdarp-logo.jpeg',
+  },
   description:
     'An accessible and secure platform to document online abuse, preserve digital evidence and find the guidance you need to take the next step.',
   openGraph: {

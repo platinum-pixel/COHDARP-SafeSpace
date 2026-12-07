@@ -1,4 +1,4 @@
-import { Lock, Mail, Shield } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import type { AppRoute } from '../../types';
 import { API_CONFIG } from '../../lib/api';
 
@@ -17,7 +17,12 @@ export function Footer({ onNavigate }: FooterProps) {
               onClick={() => onNavigate('home')}
               className="inline-flex items-center gap-2.5 font-display font-bold text-lg tracking-tight text-white cursor-pointer"
             >
-              <Shield className="w-5 h-5 text-[#2EC4B6]" aria-hidden="true" />
+              <img
+                src="/cohdarp-logo.jpeg"
+                alt=""
+                className="w-9 h-9 rounded-lg object-cover"
+                aria-hidden="true"
+              />
               <span>COHDARP SafeSpace</span>
             </button>
             <p className="text-sm text-white/75 leading-relaxed max-w-md">

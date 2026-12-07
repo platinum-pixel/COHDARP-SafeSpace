@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, Lock, Shield } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Lock } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
@@ -7,13 +7,17 @@ import type { AppPath } from '../../types';
 type AuthResult = { ok: boolean; error?: string; requiresOtp?: boolean };
 
 interface StaffAuthGateProps {
-  role: 'ADMIN' | 'CASE_OFFICER';
+  role: 'ADMIN' | 'CASE_OFFICER' | 'USER';
   title: string;
   onAuthenticate: (email: string, password: string) => Promise<AuthResult>;
   onRegister: (email: string, name: string, password: string) => Promise<AuthResult>;
   onVerifyEmail: (email: string, otp: string) => Promise<AuthResult>;
   onVerifySignIn: (otp: string) => Promise<AuthResult>;
   onNavigatePublic: (path?: AppPath) => void;
+  initialMode?: 'sign-in' | 'sign-up';
+  workspaceLabel?: string;
+  description?: string;
+  createAccountLabel?: string;
 }
 
 export function StaffAuthGate({
@@ -24,10 +28,14 @@ export function StaffAuthGate({
   onVerifyEmail,
   onVerifySignIn,
   onNavigatePublic,
+  initialMode = 'sign-in',
+  workspaceLabel,
+  description,
+  createAccountLabel = 'Create a staff account',
 }: StaffAuthGateProps) {
   const [mode, setMode] = useState<
     'sign-in' | 'sign-up' | 'verify-email' | 'verify-sign-in'
-  >('sign-in');
+  >(initialMode);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -79,8 +87,22 @@ export function StaffAuthGate({
       : mode === 'verify-sign-in'
         ? 'Verify your sign-in'
         : mode === 'sign-up'
-          ? 'Create a staff account'
+          ? role === 'USER'
+            ? 'Create your account'
+            : 'Create a staff account'
           : title;
+
+  const resolvedWorkspaceLabel =
+    workspaceLabel ??
+    (role === 'ADMIN'
+      ? 'Administrator Workspace'
+      : role === 'CASE_OFFICER'
+        ? 'Case Officer Workspace'
+        : 'Reporter Dashboard');
+
+  const resolvedDescription =
+    description ??
+    'Sign-in uses verified email accounts. Creating an account does not grant staff access; an administrator must provision case officers.';
 
   return (
     <div className="min-h-screen bg-[#F5F7FA] flex flex-col justify-center items-center px-4 py-12 text-[#172033]">
@@ -97,18 +119,22 @@ export function StaffAuthGate({
         <div className="animate-section-enter bg-white rounded-2xl border border-[#E5E9F0] p-7 sm:p-8 shadow-[0_12px_36px_rgba(11,31,69,0.06)] space-y-6">
           <div className="flex items-start gap-3.5">
             <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#0B1F45] shrink-0">
-              <Shield className="w-5 h-5 text-[#F5B800]" strokeWidth={2.2} aria-hidden="true" />
+              <img
+                src="/assets/cohdarp-logo.jpeg"
+                alt=""
+                className="w-8 h-8 rounded-lg object-cover"
+                aria-hidden="true"
+              />
             </span>
             <div>
               <p className="text-xs font-semibold text-[#174EA6]">
-                {role === 'ADMIN' ? 'Administrator Workspace' : 'Case Officer Workspace'}
+                {resolvedWorkspaceLabel}
               </p>
               <h1 className="font-display text-xl font-semibold tracking-[-0.02em] text-[#0B1F45] mt-0.5">
                 {heading}
               </h1>
               <p className="text-xs text-[#667085] mt-1 leading-relaxed">
-                Sign-in uses verified email accounts. Creating an account does not grant staff
-                access; an administrator must provision case officers.
+                {resolvedDescription}
               </p>
             </div>
           </div>
@@ -218,7 +244,7 @@ export function StaffAuthGate({
               }}
               className="w-full text-xs font-medium text-[#174EA6] hover:underline"
             >
-              {mode === 'sign-in' ? 'Create a staff account' : 'Back to sign in'}
+              {mode === 'sign-in' ? createAccountLabel : 'Back to sign in'}
             </button>
           )}
           {(mode === 'verify-email' || mode === 'verify-sign-in') && (

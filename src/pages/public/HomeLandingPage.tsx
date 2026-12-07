@@ -1,4 +1,4 @@
-import { ArrowRight, Mail, Menu, Shield, X } from 'lucide-react';
+import { ArrowRight, Mail, Menu, X } from 'lucide-react';
 import { useState } from 'react';
 import type { AppPath } from '../../types';
 
@@ -30,9 +30,12 @@ export function HomeLandingPage({ onNavigate }: HomeLandingPageProps) {
             onClick={() => go('/')}
             className="inline-flex items-center gap-2.5 font-display font-semibold text-base tracking-tight text-[#0B1F45] whitespace-nowrap shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-[#174EA6]"
           >
-            <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#0B1F45] shrink-0">
-              <Shield className="w-3.5 h-3.5 text-[#F5B800]" strokeWidth={2.2} aria-hidden="true" />
-            </span>
+            <img
+              src="/assets/cohdarp-logo.jpeg"
+              alt=""
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
+              aria-hidden="true"
+            />
             <span>COHDARP SafeSpace</span>
           </button>
 
@@ -171,13 +174,12 @@ export function HomeLandingPage({ onNavigate }: HomeLandingPageProps) {
             {/* Column 1 – Branding and contact */}
             <div className="sm:col-span-2 lg:col-span-4 space-y-3.5 pr-0 lg:pr-6">
               <div className="inline-flex items-center gap-2.5">
-                <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#0B1F45] shrink-0">
-                  <Shield
-                    className="w-3.5 h-3.5 text-[#F5B800]"
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                </span>
+                <img
+                  src="/assets/cohdarp-logo.jpeg"
+                  alt=""
+                  className="w-8 h-8 rounded-lg object-cover shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="font-display font-semibold text-base tracking-tight text-[#0B1F45]">
                   COHDARP SafeSpace
                 </span>

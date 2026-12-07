@@ -11,6 +11,7 @@ import type {
   OfficerSession,
   PublicTrackedReport,
   ReportFormData,
+  UserSession,
   UserSessionProfile,
 } from '../types';
 
@@ -52,6 +53,7 @@ export function useCaseStore() {
   });
   const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
   const [officerSession, setOfficerSession] = useState<OfficerSession | null>(null);
+  const [userSession, setUserSession] = useState<UserSession | null>(null);
   const [adminCases, setAdminCases] = useState<CaseReport[]>([]);
   const [adminAuditLogs, setAdminAuditLogs] = useState<AuditLogEntry[]>([]);
   const [officerCases, setOfficerCases] = useState<CaseReport[]>([]);
@@ -105,11 +107,36 @@ export function useCaseStore() {
       try {
         const result = await authClient.getSession({ query: {} });
         if (result.error || !result.data?.session) return;
-        const staff = await backendApi.staffMe();
-        if (active) await applyStaffSession(staff);
+
+        const sessionUser = result.data.user;
+        try {
+          const staff = await backendApi.staffMe();
+          if (active) await applyStaffSession(staff);
+        } catch {
+          // A verified session that is not a staff account → ordinary reporter session.
+          if (active) {
+            setUserSession({
+              isAuthenticated: true,
+              email: sessionUser.email,
+              name:
+                typeof sessionUser.name === 'string' && sessionUser.name
+                  ? sessionUser.name
+                  : sessionUser.email,
+              authenticatedAt: new Date().toISOString(),
+            });
+            setUserProfile((prev) => ({
+              ...prev,
+              displayName:
+                typeof sessionUser.name === 'string' && sessionUser.name
+                  ? sessionUser.name
+                  : sessionUser.email,
+              sessionType: 'Standard Reporter Session',
+            }));
+          }
+        }
       } catch (error) {
         if (active) {
-          setDashboardError(errorMessage(error, 'Unable to restore the staff session.'));
+          setDashboardError(errorMessage(error, 'Unable to restore the session.'));
         }
       } finally {
         if (active) setAuthLoading(false);
@@ -240,13 +267,60 @@ export function useCaseStore() {
     await authClient.signOut({});
     setAdminSession(null);
     setOfficerSession(null);
+    setUserSession(null);
     setAdminCases([]);
     setAdminAuditLogs([]);
     setOfficerCases([]);
     setOfficerAccounts([]);
     setOfficerNotifications([]);
+    setUserCases([]);
     setDashboardError('');
   }, []);
+
+  const verifyUserSignIn = useCallback(
+    async (otp: string): Promise<AuthResult> => {
+      const verification = await authClient.twoFactor.verifyOtp({
+        code: otp.trim(),
+        trustDevice: false,
+      });
+      if (verification.error) {
+        return {
+          ok: false,
+          error: verification.error.message || 'The sign-in code was not accepted.',
+        };
+      }
+
+      try {
+        const session = await authClient.getSession({ query: {} });
+        if (session.error || !session.data?.session) {
+          return { ok: false, error: 'Unable to confirm your sign-in. Please try again.' };
+        }
+        const sessionUser = session.data.user;
+        setUserSession({
+          isAuthenticated: true,
+          email: sessionUser.email,
+          name:
+            typeof sessionUser.name === 'string' && sessionUser.name
+              ? sessionUser.name
+              : sessionUser.email,
+          authenticatedAt: new Date().toISOString(),
+        });
+        setUserProfile((prev) => ({
+          ...prev,
+          displayName:
+            typeof sessionUser.name === 'string' && sessionUser.name
+              ? sessionUser.name
+              : sessionUser.email,
+          sessionType: 'Standard Reporter Session',
+        }));
+        return { ok: true };
+      } catch (error) {
+        await authClient.signOut({});
+        return { ok: false, error: errorMessage(error, 'Unable to verify sign-in.') };
+      }
+    },
+    []
+  );
 
   const submitReport = useCallback(async (formData: ReportFormData, files: File[] = []) => {
     const result = await backendApi.submitReport(formData, files);
@@ -406,6 +480,12 @@ export function useCaseStore() {
     submitReport,
     findPublicTrackedReport,
     addReporterFollowUp,
+    userSession,
+    authenticateUser: beginSignIn,
+    registerUser: registerStaff,
+    verifyUserEmail: verifyStaffEmail,
+    verifyUserSignIn,
+    logoutUser: logout,
     officerSession,
     authenticateOfficer,
     registerStaff,

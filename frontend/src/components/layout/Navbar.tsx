@@ -1,4 +1,4 @@
-import { Menu, Shield, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useState } from 'react';
 import type { AppRoute } from '../../types';
 import { Button } from '../ui/Button';
@@ -40,9 +40,10 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
           onClick={() => handleNav('home')}
           className="inline-flex items-center gap-2.5 text-left font-display font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2EC4B6]"
         >
-          <Shield
-            className="w-5 h-5 text-[#2EC4B6] shrink-0"
-            strokeWidth={2.2}
+          <img
+            src="/cohdarp-logo.jpeg"
+            alt=""
+            className="w-9 h-9 rounded-lg object-cover shrink-0"
             aria-hidden="true"
           />
           <span>COHDARP SafeSpace</span>

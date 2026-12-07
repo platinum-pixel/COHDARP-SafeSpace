@@ -1,4 +1,4 @@
-import { Menu, Shield, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import React, { useState } from 'react';
 import type { AppPath } from '../../types';
 import { Button } from '../ui/Button';
@@ -34,9 +34,12 @@ export function PublicLayout({ currentPath, onNavigate, children }: PublicLayout
             onClick={() => go('/')}
             className="inline-flex items-center gap-2.5 font-display font-semibold text-base tracking-tight text-[#0B1F45] whitespace-nowrap shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-[#174EA6]"
           >
-            <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#0B1F45] shrink-0">
-              <Shield className="w-3.5 h-3.5 text-[#F5B800]" strokeWidth={2.2} aria-hidden="true" />
-            </span>
+            <img
+              src="/assets/cohdarp-logo.jpeg"
+              alt=""
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
+              aria-hidden="true"
+            />
             <span>COHDARP SafeSpace</span>
           </button>
 
@@ -151,9 +154,12 @@ export function PublicLayout({ currentPath, onNavigate, children }: PublicLayout
         <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 pb-8 border-b border-[#E5E9F0]">
           <div className="sm:col-span-2 lg:col-span-4 space-y-2.5">
             <div className="inline-flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#0B1F45] shrink-0">
-                <Shield className="w-3.5 h-3.5 text-[#F5B800]" aria-hidden="true" />
-              </span>
+              <img
+                src="/assets/cohdarp-logo.jpeg"
+                alt=""
+                className="w-7 h-7 rounded-md object-cover shrink-0"
+                aria-hidden="true"
+              />
               <span className="font-display font-semibold text-sm text-[#0B1F45]">
                 COHDARP SafeSpace
               </span>

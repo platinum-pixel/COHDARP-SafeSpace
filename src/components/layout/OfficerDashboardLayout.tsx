@@ -14,7 +14,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Shield,
   User,
   X,
 } from 'lucide-react';
@@ -132,9 +131,12 @@ export function OfficerDashboardLayout({
             onClick={() => go('/officer/dashboard')}
             className="inline-flex items-center gap-2.5 min-w-0 cursor-pointer"
           >
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#174EA6] border border-white/15 shrink-0">
-              <Shield className="w-4 h-4 text-[#F5B800]" strokeWidth={2.2} aria-hidden="true" />
-            </span>
+            <img
+              src="/assets/cohdarp-logo.jpeg"
+              alt=""
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
+              aria-hidden="true"
+            />
             {!isNarrow && (
               <div className="text-left min-w-0">
                 <span className="font-display font-semibold text-sm tracking-tight block truncate">

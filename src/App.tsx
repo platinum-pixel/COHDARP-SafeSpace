@@ -22,6 +22,7 @@ import { UserCaseDetailPage } from './pages/user/UserCaseDetailPage';
 import { UserCasesPage } from './pages/user/UserCasesPage';
 import { UserDashboardPage } from './pages/user/UserDashboardPage';
 import { UserProfilePage } from './pages/user/UserProfilePage';
+import { UserAuthGate } from './pages/user/UserAuthGate';
 import type { AppPath } from './types';
 
 function normalizeHashPath(): AppPath {
@@ -97,6 +98,12 @@ export default function App() {
     submitReport,
     findPublicTrackedReport,
     addReporterFollowUp,
+    userSession,
+    authenticateUser,
+    registerUser,
+    verifyUserEmail,
+    verifyUserSignIn,
+    logoutUser,
     officerSession,
     authenticateOfficer,
     registerStaff,
@@ -304,6 +311,33 @@ export default function App() {
 
   // 4. USER DASHBOARD (/dashboard*) — Strictly scoped to ordinary reporter's own cases
   if (currentPath === '/dashboard' || currentPath.startsWith('/dashboard/')) {
+    if (authLoading) {
+      return (
+        <main className="min-h-screen flex items-center justify-center bg-[#F5F7FA] text-sm text-[#667085]">
+          Checking your session…
+        </main>
+      );
+    }
+
+    if (!userSession?.isAuthenticated) {
+      return (
+        <UserAuthGate
+          onAuthenticate={authenticateUser}
+          onRegister={registerUser}
+          onVerifyEmail={verifyUserEmail}
+          onVerifySignIn={(otp) =>
+            verifyUserSignIn(otp).then((result) => {
+              if (result.ok && currentPath === '/dashboard') {
+                navigate('/dashboard');
+              }
+              return result;
+            })
+          }
+          onNavigatePublic={() => navigate('/')}
+        />
+      );
+    }
+
     const userCaseId = currentPath.startsWith('/dashboard/cases/')
       ? currentPath.replace('/dashboard/cases/', '').trim()
       : null;
@@ -317,6 +351,10 @@ export default function App() {
         onNavigate={navigate}
         userDisplayName={userProfile.displayName}
         userCasesCount={userCases.length}
+        onLogout={() => {
+          void logoutUser();
+          navigate('/');
+        }}
       >
         {currentPath === '/dashboard' && (
           <UserDashboardPage
