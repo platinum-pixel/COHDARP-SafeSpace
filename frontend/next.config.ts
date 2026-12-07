@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   async rewrites() {
     return {
-      fallback: [
+      beforeFiles: [
         {
           source: '/api/auth/:path*',
           destination: `${apiBaseUrl}/auth/:path*`,
