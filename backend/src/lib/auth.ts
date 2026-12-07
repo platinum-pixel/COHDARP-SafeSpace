@@ -22,7 +22,9 @@ function withRequiredSsl(connectionString: string | undefined): string | undefin
 
     const hasSslMode = url.searchParams.has('sslmode');
     if (!hasSslMode) {
-      url.searchParams.set('sslmode', 'require');
+      url.searchParams.set('sslmode', 'verify-full');
+    } else if (url.searchParams.get('sslmode') !== 'verify-full') {
+      url.searchParams.set('sslmode', 'verify-full');
     }
     return url.toString();
   } catch {
