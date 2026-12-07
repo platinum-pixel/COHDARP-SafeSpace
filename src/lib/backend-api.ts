@@ -1,4 +1,5 @@
 import { authClient } from './auth';
+import { API_CONFIG } from './api';
 import type {
   AuditLogEntry,
   CaseNote,
@@ -11,10 +12,7 @@ import type {
   ReportFormData,
 } from '../types';
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api').replace(
-  /\/+$/,
-  ''
-);
+const API_BASE_URL = API_CONFIG.BASE_URL;
 
 type ApiStatus =
   | 'NEW_SUBMISSION'
