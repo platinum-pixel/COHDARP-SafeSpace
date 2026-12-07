@@ -12,14 +12,29 @@ async function proxyAuthenticationRequest(request: Request) {
   headers.delete('host');
   headers.delete('content-length');
 
-  const response = await fetch(targetUrl, {
-    method: request.method,
-    headers,
-    ...(request.method === 'GET' || request.method === 'HEAD'
-      ? {}
-      : { body: await request.arrayBuffer() }),
-    redirect: 'manual',
-  });
+  let response: Response;
+  try {
+    response = await fetch(targetUrl, {
+      method: request.method,
+      headers,
+      ...(request.method === 'GET' || request.method === 'HEAD'
+        ? {}
+        : { body: await request.arrayBuffer() }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === 'TimeoutError';
+    return Response.json(
+      {
+        message: timedOut
+          ? 'The authentication service timed out. Please try again shortly.'
+          : 'The authentication service is unavailable. Please try again shortly.',
+        code: timedOut ? 'AUTH_API_TIMEOUT' : 'AUTH_API_UNAVAILABLE',
+      },
+      { status: timedOut ? 504 : 502 }
+    );
+  }
   const responseHeaders = new Headers(response.headers);
   const setCookies = response.headers.getSetCookie();
   responseHeaders.delete('content-encoding');

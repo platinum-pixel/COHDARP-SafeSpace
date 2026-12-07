@@ -90,12 +90,18 @@ export function StaffAuthGate({
     try {
       const result = await onResendVerificationEmail(email);
       if (!result.ok) {
-        setError(result.error || 'Unable to resend the verification code.');
+        setError(
+          result.error || 'The email service is temporarily unavailable. Please try again shortly.'
+        );
         return;
       }
       setMessage('A new code was requested. Check your inbox and spam/junk folder.');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to resend the verification code.');
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : 'The email service is temporarily unavailable. Please try again shortly.'
+      );
     } finally {
       setBusy(false);
     }

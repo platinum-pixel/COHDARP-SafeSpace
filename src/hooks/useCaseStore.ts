@@ -228,7 +228,9 @@ export function useCaseStore() {
       if (result.error) {
         return {
           ok: false,
-          error: result.error.message || 'Unable to resend the verification code.',
+          error:
+            result.error.message ||
+            'The email service is temporarily unavailable. Please try again shortly.',
         };
       }
       return { ok: true };
